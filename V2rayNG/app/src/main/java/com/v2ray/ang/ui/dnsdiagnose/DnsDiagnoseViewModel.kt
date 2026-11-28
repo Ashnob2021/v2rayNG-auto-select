@@ -278,11 +278,13 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
     /**
      * Core test: a real connection through the Xray core, reusing the
      * app's own delay-test machinery (speed-test config +
-     * [CoreNativeManager.measureOutboundDelay]). The speed-test config
+     * [CoreNativeManager.measureOutboundDelayDetailed]). The speed-test config
      * clears the inbounds, so this can run while another config is
      * connected, and it uses the profile's fingerprint, ALPN and
      * transport settings — the things the phone-stack probes cannot
      * reproduce. Runs on IO: the measurement is a blocking JNI call.
+     * A failure keeps the core's error message and the stage it points
+     * at (DNS / TCP / TLS / WS), instead of a bare "failed".
      */
     private fun runCoreTest() {
         val guid = _uiState.value.guid
@@ -293,18 +295,22 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                 CoreNativeManager.initCoreEnv(app)
                 val result = CoreConfigManager.getV2rayConfig4Speedtest(app, guid)
                 if (!result.status) {
-                    CoreTestState.Failed
-                } else {
-                    coreTestStateFromDelay(
-                        CoreNativeManager.measureOutboundDelay(
-                            result.content,
-                            SettingsManager.getDelayTestUrl()
-                        )
+                    CoreTestState.Failed(
+                        CoreTestStage.UNKNOWN,
+                        result.errorMessage.ifBlank { null }
                     )
+                } else {
+                    val detailed = CoreNativeManager.measureOutboundDelayDetailed(
+                        result.content,
+                        SettingsManager.getDelayTestUrl()
+                    )
+                    val delayMs = (detailed as? CoreNativeManager.DelayMeasureResult.Success)?.delayMs ?: -1L
+                    val errorMessage = (detailed as? CoreNativeManager.DelayMeasureResult.Failure)?.message
+                    coreTestStateFromDelay(delayMs, errorMessage)
                 }
             } catch (e: Exception) {
                 LogUtil.e("DnsDiagnose", "core test failed: ${e.message}")
-                CoreTestState.Failed
+                CoreTestState.Failed(CoreTestStage.UNKNOWN, e.message)
             }
             _uiState.update { it.copy(coreTest = state) }
         }

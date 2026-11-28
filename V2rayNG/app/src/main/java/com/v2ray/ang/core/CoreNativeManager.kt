@@ -84,6 +84,38 @@ object CoreNativeManager {
     }
 
     /**
+     * Result of a delay measurement that keeps the failure cause.
+     * [Libv2ray.measureOutboundDelay] throws on a Go error; the plain
+     * [measureOutboundDelay] logs that error and returns -1, which
+     * discards the cause the core already knows. This variant returns
+     * it, so a caller can show where the connection failed.
+     */
+    sealed interface DelayMeasureResult {
+        data class Success(val delayMs: Long) : DelayMeasureResult
+        data class Failure(val message: String?) : DelayMeasureResult
+    }
+
+    /**
+     * Measure outbound connection delay, keeping the failure cause.
+     *
+     * @param config The configuration JSON string
+     * @param testUrl The URL to test against
+     * @return [DelayMeasureResult.Success] with the delay in milliseconds,
+     * or [DelayMeasureResult.Failure] with the core's error message (null
+     * when the measurement returned -1 without an error).
+     */
+    fun measureOutboundDelayDetailed(config: String, testUrl: String): DelayMeasureResult {
+        return try {
+            val delay = Libv2ray.measureOutboundDelay(config, testUrl)
+            if (delay >= 0) DelayMeasureResult.Success(delay)
+            else DelayMeasureResult.Failure(null)
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to measure outbound delay", e)
+            DelayMeasureResult.Failure(e.message)
+        }
+    }
+
+    /**
      * Create a new core controller instance.
      *
      * @param handler The callback handler for core events

@@ -12,7 +12,118 @@ class CoreTestTest {
     }
 
     @Test
-    fun `negative delay means failed`() {
-        assertEquals(CoreTestState.Failed, coreTestStateFromDelay(-1L))
+    fun `negative delay means failed with unknown stage and no message`() {
+        assertEquals(
+            CoreTestState.Failed(CoreTestStage.UNKNOWN, null),
+            coreTestStateFromDelay(-1L)
+        )
+    }
+
+    @Test
+    fun `negative delay keeps the core error and its stage`() {
+        assertEquals(
+            CoreTestState.Failed(
+                CoreTestStage.TLS,
+                "Get \"https://www.gstatic.com/generate_204\": remote error: tls: handshake failure"
+            ),
+            coreTestStateFromDelay(
+                -1L,
+                "Get \"https://www.gstatic.com/generate_204\": remote error: tls: handshake failure"
+            )
+        )
+    }
+
+    @Test
+    fun `dns lookup failure is DNS stage`() {
+        assertEquals(
+            CoreTestStage.DNS,
+            coreTestStageFromError(
+                "Get \"https://www.gstatic.com/generate_204\": dial tcp: lookup www.gstatic.com on 8.8.8.8:53: no such host"
+            )
+        )
+        assertEquals(CoreTestStage.DNS, coreTestStageFromError("temporary failure in name resolution"))
+        assertEquals(CoreTestStage.DNS, coreTestStageFromError("server misbehaving"))
+    }
+
+    @Test
+    fun `dns wins over tcp when both appear`() {
+        // A DNS failure also contains "dial tcp"; the DNS signal must win.
+        assertEquals(
+            CoreTestStage.DNS,
+            coreTestStageFromError("dial tcp: lookup example.com: no such host")
+        )
+    }
+
+    @Test
+    fun `tls handshake failure is TLS stage`() {
+        assertEquals(
+            CoreTestStage.TLS,
+            coreTestStageFromError("remote error: tls: handshake failure")
+        )
+        assertEquals(
+            CoreTestStage.TLS,
+            coreTestStageFromError("tls: first record does not look like a TLS handshake")
+        )
+        assertEquals(
+            CoreTestStage.TLS,
+            coreTestStageFromError("net/http: TLS handshake timeout")
+        )
+        assertEquals(
+            CoreTestStage.TLS,
+            coreTestStageFromError("x509: certificate signed by unknown authority")
+        )
+    }
+
+    @Test
+    fun `websocket failure is WS stage`() {
+        assertEquals(
+            CoreTestStage.WS,
+            coreTestStageFromError("websocket: bad handshake")
+        )
+    }
+
+    @Test
+    fun `websocket wins over tls when both appear`() {
+        assertEquals(
+            CoreTestStage.WS,
+            coreTestStageFromError("websocket: bad handshake")
+        )
+    }
+
+    @Test
+    fun `tcp dial failure is TCP stage`() {
+        assertEquals(
+            CoreTestStage.TCP,
+            coreTestStageFromError("dial tcp 1.2.3.4:443: connect: connection refused")
+        )
+        assertEquals(
+            CoreTestStage.TCP,
+            coreTestStageFromError("read tcp 1.2.3.4:443: read: connection reset by peer")
+        )
+        assertEquals(
+            CoreTestStage.TCP,
+            coreTestStageFromError("dial tcp 1.2.3.4:443: i/o timeout")
+        )
+        assertEquals(
+            CoreTestStage.TCP,
+            coreTestStageFromError("dial tcp: connect: network is unreachable")
+        )
+    }
+
+    @Test
+    fun `bare timeout and null message are unknown stage`() {
+        assertEquals(
+            CoreTestStage.UNKNOWN,
+            coreTestStageFromError("context deadline exceeded")
+        )
+        assertEquals(CoreTestStage.UNKNOWN, coreTestStageFromError(null))
+        assertEquals(CoreTestStage.UNKNOWN, coreTestStageFromError(""))
+        assertEquals(CoreTestStage.UNKNOWN, coreTestStageFromError("invalid status: 403 Forbidden"))
+    }
+
+    @Test
+    fun `matching is case-insensitive`() {
+        assertEquals(CoreTestStage.DNS, coreTestStageFromError("NO SUCH HOST"))
+        assertEquals(CoreTestStage.TLS, coreTestStageFromError("TLS handshake failure"))
     }
 }

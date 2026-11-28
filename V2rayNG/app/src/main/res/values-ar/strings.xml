@@ -640,6 +640,12 @@
     <string name="core_test_testing">Testing through the core…</string>
     <string name="core_test_success">Connected through the core in %1$d ms.</string>
     <string name="core_test_failed">Could not connect through the core.</string>
+    <string name="core_test_failed_stage">Failed at stage: %1$s</string>
+    <string name="core_test_stage_dns">DNS</string>
+    <string name="core_test_stage_tcp">TCP</string>
+    <string name="core_test_stage_tls">TLS</string>
+    <string name="core_test_stage_ws">WS</string>
+    <string name="core_test_stage_unknown">Unknown</string>
     <string name="core_test_no_doh_note">This test uses the speed-test config, which does not include the direct-DoH fix. DNS is covered by the tests above.</string>
     <string name="dns_diagnose_restart_note">If this config is connected right now, reconnect once for the fix to take effect.</string>
     <string name="dns_diagnose_no_domain">This config has no domain, so DNS plays no part.</string>

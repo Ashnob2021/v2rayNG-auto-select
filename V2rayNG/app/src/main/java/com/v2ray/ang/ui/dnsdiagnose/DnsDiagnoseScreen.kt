@@ -398,10 +398,30 @@ private fun CoreTestSection(state: DnsDiagnoseUiState, onAction: (DnsDiagnoseAct
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
         )
-        CoreTestState.Failed -> Text(
-            text = stringResource(R.string.core_test_failed),
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        is CoreTestState.Failed -> {
+            Text(
+                text = stringResource(R.string.core_test_failed),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            val stageRes = when (coreTest.stage) {
+                CoreTestStage.DNS -> R.string.core_test_stage_dns
+                CoreTestStage.TCP -> R.string.core_test_stage_tcp
+                CoreTestStage.TLS -> R.string.core_test_stage_tls
+                CoreTestStage.WS -> R.string.core_test_stage_ws
+                CoreTestStage.UNKNOWN -> R.string.core_test_stage_unknown
+            }
+            Text(
+                text = stringResource(R.string.core_test_failed_stage, stringResource(stageRes)),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (!coreTest.message.isNullOrBlank()) {
+                Text(
+                    text = coreTest.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
     Spacer(modifier = Modifier.height(8.dp))
     Button(
