@@ -26,6 +26,10 @@ data class DnsDiagnoseUiState(
     // when the profile has none). The screen needs it to explain
     // an inconclusive SNI verdict honestly.
     val hasAlpn: Boolean = true,
+    // Whether the profile is REALITY. The screen needs it to phrase
+    // the FILTERED fix note honestly: for REALITY the SNI is the front
+    // domain, not the server domain, and fragment is not the fix.
+    val isReality: Boolean = false,
     val tlsSkipped: TlsSkippedReason? = null,
     val ws: WsProbeResult? = null,
     val wsVerdict: WsVerdictKind? = null,

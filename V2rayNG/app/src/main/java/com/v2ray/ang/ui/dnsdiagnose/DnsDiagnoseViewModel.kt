@@ -55,6 +55,7 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                     domain = domain,
                     flagOn = profile.directDohEnabled,
                     sniCaseMixed = profile.sniCaseMixed,
+                    isReality = tlsProbeMode(profile.security) == TlsProbeMode.REALITY,
                 )
             }
             runProbes()

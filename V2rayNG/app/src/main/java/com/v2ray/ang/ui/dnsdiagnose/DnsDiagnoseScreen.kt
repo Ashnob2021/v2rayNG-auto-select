@@ -316,7 +316,10 @@ private fun DnsDiagnoseContent(
         )
         if (state.verdict?.kind == DnsVerdictKind.FILTERED) {
             Text(
-                text = stringResource(R.string.dns_diagnose_fix_filtered_note),
+                text = stringResource(
+                    if (state.isReality) R.string.dns_diagnose_fix_filtered_note_reality
+                    else R.string.dns_diagnose_fix_filtered_note
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
