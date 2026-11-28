@@ -28,6 +28,11 @@ enum class DnsResolver(
     SYSTEM("System DNS", null),
     DOH_1_1_1_1("DoH 1.1.1.1", "https://1.1.1.1/dns-query"),
     DOH_1_0_0_1("DoH 1.0.0.1", "https://1.0.0.1/dns-query"),
+    // Secondaries of the big operators, next to their primaries: a
+    // network that blocks a provider's main IP may still let its
+    // secondary through (verified answering, 2026-11-29).
+    DOH_1_0_0_2("DoH 1.0.0.2", "https://1.0.0.2/dns-query"),
+    DOH_1_0_0_3("DoH 1.0.0.3", "https://1.0.0.3/dns-query"),
     DOH_8_8_8_8("DoH 8.8.8.8", "https://8.8.8.8/dns-query"),
     DOH_8_8_4_4("DoH 8.8.4.4", "https://8.8.4.4/dns-query"),
     DOH_9_9_9_9("DoH 9.9.9.9", "https://9.9.9.9/dns-query"),
@@ -37,7 +42,10 @@ enum class DnsResolver(
     // operator's address may still be reachable.
     DOH_149_112_112_112("DoH 149.112.112.112", "https://149.112.112.112/dns-query"),
     DOH_208_67_222_222("DoH 208.67.222.222", "https://208.67.222.222/dns-query"),
+    DOH_208_67_220_220("DoH 208.67.220.220", "https://208.67.220.220/dns-query"),
     DOH_94_140_14_14("DoH 94.140.14.14", "https://94.140.14.14/dns-query"),
+    DOH_94_140_15_15("DoH 94.140.15.15", "https://94.140.15.15/dns-query"),
+    DOH_94_140_14_15("DoH 94.140.14.15", "https://94.140.14.15/dns-query"),
     DOH_76_76_2_0("DoH 76.76.2.0", "https://76.76.2.0/dns-query"),
     DOH_185_222_222_222("DoH 185.222.222.222", "https://185.222.222.222/dns-query"),
     DOH_194_242_2_2("DoH 194.242.2.2", "https://194.242.2.2/dns-query"),

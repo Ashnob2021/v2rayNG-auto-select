@@ -20,10 +20,11 @@ import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /**
- * Probes one domain against fourteen resolvers in parallel:
+ * Probes one domain against nineteen resolvers in parallel:
  * the phone's system UDP resolver, and DoH to 1.1.1.1, 1.0.0.1,
- * 8.8.8.8, 8.8.4.4, 9.9.9.9, 149.112.112.112, 208.67.222.222,
- * 94.140.14.14, 76.76.2.0, 185.222.222.222, 194.242.2.2, 77.88.8.8
+ * 1.0.0.2, 1.0.0.3, 8.8.8.8, 8.8.4.4, 9.9.9.9, 149.112.112.112,
+ * 208.67.222.222, 208.67.220.220, 94.140.14.14, 94.140.15.15,
+ * 94.140.14.15, 76.76.2.0, 185.222.222.222, 194.242.2.2, 77.88.8.8
  * and cloudflare-dns.com (RFC 8484 GET).
  *
  * Several DoH endpoints from different operators are probed on
@@ -54,18 +55,23 @@ object DnsProbe {
         val system = async(Dispatchers.IO) { probeSystemDns(asciiDomain, context) }
         val doh1 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_1_1_1_1, plainClient) }
         val doh1b = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_1_0_0_1, plainClient) }
+        val doh1c = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_1_0_0_2, plainClient) }
+        val doh1d = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_1_0_0_3, plainClient) }
         val doh8 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_8_8_8_8, plainClient) }
         val doh8b = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_8_8_4_4, plainClient) }
         val doh9 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_9_9_9_9, plainClient) }
         val doh149 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_149_112_112_112, plainClient) }
         val doh208 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_208_67_222_222, plainClient) }
+        val doh208b = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_208_67_220_220, plainClient) }
         val doh94 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_94_140_14_14, plainClient) }
+        val doh94b = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_94_140_15_15, plainClient) }
+        val doh94c = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_94_140_14_15, plainClient) }
         val doh76 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_76_76_2_0, plainClient) }
         val doh185 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_185_222_222_222, plainClient) }
         val doh194 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_194_242_2_2, plainClient) }
         val doh77 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_77_88_8_8, plainClient) }
         val dohCf = async(Dispatchers.IO) { probeDohCloudflare(asciiDomain) }
-        listOf(system.await(), doh1.await(), doh1b.await(), doh8.await(), doh8b.await(), doh9.await(), doh149.await(), doh208.await(), doh94.await(), doh76.await(), doh185.await(), doh194.await(), doh77.await(), dohCf.await())
+        listOf(system.await(), doh1.await(), doh1b.await(), doh1c.await(), doh1d.await(), doh8.await(), doh8b.await(), doh9.await(), doh149.await(), doh208.await(), doh208b.await(), doh94.await(), doh94b.await(), doh94c.await(), doh76.await(), doh185.await(), doh194.await(), doh77.await(), dohCf.await())
     }
 
     private fun probeSystemDns(domain: String, context: Context): DnsProbeResult {

@@ -155,16 +155,24 @@ object AppConfig {
      *  config for a flagged domain. IP-based only, from different
      *  operators, so no hostname has to be resolved first: the core
      *  tries them in order and falls back to the next one when one
-     *  does not answer, so the fix no longer depends on 1.1.1.1 alone. */
+     *  does not answer, so the fix no longer depends on 1.1.1.1 alone.
+     *  The secondaries sit next to their primaries: a network that
+     *  blocks a provider's main IP may still let its secondary
+     *  through (verified answering from outside Iran, 2026-11-29). */
     val DIRECT_DOH_ADDRESSES = listOf(
         DNS_DIRECT_DOH,
         "https://1.0.0.1/dns-query",
+        "https://1.0.0.2/dns-query",
+        "https://1.0.0.3/dns-query",
         "https://8.8.8.8/dns-query",
         "https://8.8.4.4/dns-query",
         "https://9.9.9.9/dns-query",
         "https://149.112.112.112/dns-query",
         "https://208.67.222.222/dns-query",
+        "https://208.67.220.220/dns-query",
         "https://94.140.14.14/dns-query",
+        "https://94.140.15.15/dns-query",
+        "https://94.140.14.15/dns-query",
         "https://76.76.2.0/dns-query",
         "https://185.222.222.222/dns-query",
         "https://194.242.2.2/dns-query",
