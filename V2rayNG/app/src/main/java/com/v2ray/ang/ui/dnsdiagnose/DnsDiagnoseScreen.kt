@@ -386,6 +386,13 @@ private fun CoreTestSection(state: DnsDiagnoseUiState, onAction: (DnsDiagnoseAct
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    if (state.verdict?.kind == DnsVerdictKind.FILTERED) {
+        Text(
+            text = stringResource(R.string.core_test_dns_filtered_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     Spacer(modifier = Modifier.height(8.dp))
     when (val coreTest = state.coreTest) {
         CoreTestState.Idle -> Unit
