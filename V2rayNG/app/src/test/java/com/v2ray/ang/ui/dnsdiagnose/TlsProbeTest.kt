@@ -544,4 +544,16 @@ class TlsProbeTest {
         }
         assertFalse(shouldOfferFragmentFix(null))
     }
+
+    @Test
+    fun `real and case variant both failing after serverhello is filtered not case sensitive`() {
+        val verdict = evaluateSniVerdict(
+            tls(TlsProbeVariant.REAL_SNI, TlsOutcome.HANDSHAKE_FAILED),
+            tls(TlsProbeVariant.HARMLESS_SNI, TlsOutcome.HANDSHAKE_OK),
+            tls(TlsProbeVariant.NO_SNI, TlsOutcome.HANDSHAKE_OK),
+            tls(TlsProbeVariant.CASE_SNI, TlsOutcome.HANDSHAKE_FAILED),
+        )
+        assertEquals(SniVerdictKind.FILTERED, verdict)
+        assertTrue(shouldOfferFragmentFix(verdict))
+    }
 }

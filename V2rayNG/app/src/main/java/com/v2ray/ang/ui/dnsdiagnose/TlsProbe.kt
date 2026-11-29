@@ -557,7 +557,12 @@ fun evaluateSniVerdict(
     // case-sensitively. This check runs before the harmless/no-SNI
     // check below, because a handshake that fails after ServerHello is
     // itself the blocking.
-    if (caseSni?.let { reachedServer(it) } == true) {
+    // The case variant must get strictly further than the real SNI:
+    // both failing the same way after ServerHello shows no case
+    // sensitivity, whatever the variant's letter case.
+    if (caseSni != null && reachedServer(caseSni) &&
+        handshakeProgress(caseSni.outcome) > handshakeProgress(real.outcome)
+    ) {
         return SniVerdictKind.CASE_SENSITIVE
     }
     // A handshake that failed after ServerHello is NOT proof the SNI
@@ -624,6 +629,14 @@ fun shouldOfferSniFix(
  *  fragment is not offered for them. */
 fun shouldOfferFragmentFix(verdict: SniVerdictKind?): Boolean {
     return verdict == SniVerdictKind.FILTERED
+}
+
+/** How far a handshake got: completed, failed after ServerHello, or
+ *  never reached the server. Used to compare two SNI forms. */
+internal fun handshakeProgress(outcome: TlsOutcome): Int = when (outcome) {
+    TlsOutcome.HANDSHAKE_OK -> 2
+    TlsOutcome.HANDSHAKE_FAILED -> 1
+    else -> 0
 }
 
 /** A handshake that completed, or one that failed after a ServerHello
