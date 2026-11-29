@@ -1,6 +1,5 @@
 package com.v2ray.ang.ui.dnsdiagnose
 
-import com.v2ray.ang.AppConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,17 +58,5 @@ class DnsResolverTest {
         val withoutBootstrap = DnsResolver.entries
             .filter { it.dohUrl != null && !ipv4.matches(it.hostName) && it.bootstrapIps.isEmpty() }
         assertEquals(listOf(DnsResolver.DOH_CLOUDFLARE), withoutBootstrap)
-    }
-
-    @Test
-    fun appConfigBootstrapMapMatchesTheResolverEnum() {
-        // AppConfig.DIRECT_DOH_HOSTNAME_BOOTSTRAPS mirrors these
-        // bootstrap IPs for the core (which cannot import this enum);
-        // the two must not drift, or the fix would pin a different IP
-        // than the probe used.
-        val expected = DnsResolver.entries
-            .filter { it.bootstrapIps.isNotEmpty() }
-            .associate { it.hostName to it.bootstrapIps }
-        assertEquals(expected, AppConfig.DIRECT_DOH_HOSTNAME_BOOTSTRAPS)
     }
 }

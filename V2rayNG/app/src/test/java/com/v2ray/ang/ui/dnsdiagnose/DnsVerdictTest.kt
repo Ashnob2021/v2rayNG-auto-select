@@ -195,16 +195,6 @@ class DnsVerdictTest {
     }
 
     @Test
-    fun `hostname doh with bootstrap ips is preferred when fastest`() {
-        val results = listOf(
-            DnsProbeResult(DnsResolver.DOH_8_8_8_8, listOf("91.198.77.180"), 300L, null),
-            DnsProbeResult(DnsResolver.DOH_DNS4ALL, listOf("91.198.77.180"), 121L, null),
-            failed(DnsResolver.DOH_1_1_1_1, ProbeError.NETWORK),
-        )
-        assertEquals("https://doh.dns4all.eu/dns-query", preferredDohAddress(results))
-    }
-
-    @Test
     fun `no answering endpoint gives no preferred`() {
         val results = listOf(
             ok(DnsResolver.SYSTEM, "10.10.34.35"),

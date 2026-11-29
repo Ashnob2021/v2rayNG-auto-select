@@ -111,26 +111,6 @@ class DnsFixVerificationTest {
     }
 
     @Test
-    fun `config with a hostname doh address is verified`() {
-        assertTrue(
-            isDirectDohAppliedInConfig(
-                config(servers = """{"address": "https://doh.dns4all.eu/dns-query", "domains": ["full:nlp.dandev.de5.net"], "tag": "direct-doh"}"""),
-                "nlp.dandev.de5.net"
-            )
-        )
-    }
-
-    @Test
-    fun `config with an unpinnable hostname doh address is not verified`() {
-        assertFalse(
-            isDirectDohAppliedInConfig(
-                config(servers = """{"address": "https://cloudflare-dns.com/dns-query", "domains": ["full:nlp.dandev.de5.net"], "tag": "direct-doh"}"""),
-                "nlp.dandev.de5.net"
-            )
-        )
-    }
-
-    @Test
     fun `config with a poisoned hosts entry is not verified`() {
         assertFalse(
             isDirectDohAppliedInConfig(

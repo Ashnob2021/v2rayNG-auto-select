@@ -112,18 +112,15 @@ fun evaluateVerdict(results: List<DnsProbeResult>): VerdictEvaluation {
 
 /**
  * The direct-DoH endpoint to write first when the fix is applied: the
- * fastest endpoint that answered this diagnose round. IP-based
- * endpoints from AppConfig.DIRECT_DOH_ADDRESSES qualify, and so does a
- * hostname endpoint that can be pinned to its bootstrap IPs (the
- * generated config writes the pin into dns.hosts, so the core never
- * asks the system resolver for the DoH hostname). A hostname endpoint
- * without bootstrap IPs (cloudflare-dns.com) still does not qualify.
- * Null when no such endpoint answered, in which case the fix keeps
- * the standard order.
+ * fastest endpoint that answered this diagnose round. Only IP-based
+ * endpoints from AppConfig.DIRECT_DOH_ADDRESSES qualify — the fix is
+ * IP-based, so a hostname endpoint (cloudflare-dns.com) cannot be
+ * ordered into it. Null when no such endpoint answered, in which case
+ * the fix keeps the standard order.
  */
 fun preferredDohAddress(results: List<DnsProbeResult>): String? {
     return results
-        .filter { it.resolver.dohUrl?.let { url -> AppConfig.isDirectDohAddress(url) } == true }
+        .filter { it.resolver.dohUrl in AppConfig.DIRECT_DOH_ADDRESSES }
         .filter { it.ips != null && it.ips.isNotEmpty() }
         .minByOrNull { it.latencyMs ?: Long.MAX_VALUE }
         ?.resolver?.dohUrl

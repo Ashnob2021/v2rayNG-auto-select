@@ -79,32 +79,4 @@ class CoreConfigManagerTest {
             CoreConfigManager.planOutboundDomainResolution("example.com", directDohDomains, "1", false)
         )
     }
-
-    @Test
-    fun `ip first endpoint is dedicated with no pin and the rest is the chain`() {
-        val plan = CoreConfigManager.planDirectDohServers(
-            listOf("https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query")
-        )
-        assertEquals("https://1.1.1.1/dns-query", plan.dedicated)
-        assertEquals(listOf("https://8.8.8.8/dns-query"), plan.chain)
-        assertEquals(null, plan.hostnamePin)
-    }
-
-    @Test
-    fun `hostname first endpoint is dedicated with its bootstrap pin`() {
-        val plan = CoreConfigManager.planDirectDohServers(
-            listOf("https://doh.dns4all.eu/dns-query", "https://1.1.1.1/dns-query")
-        )
-        assertEquals("https://doh.dns4all.eu/dns-query", plan.dedicated)
-        assertEquals(listOf("https://1.1.1.1/dns-query"), plan.chain)
-        assertEquals("doh.dns4all.eu" to listOf("194.0.5.3"), plan.hostnamePin)
-    }
-
-    @Test
-    fun `empty ordered list plans no dedicated entry`() {
-        val plan = CoreConfigManager.planDirectDohServers(emptyList())
-        assertEquals(null, plan.dedicated)
-        assertEquals(emptyList<String>(), plan.chain)
-        assertEquals(null, plan.hostnamePin)
-    }
 }

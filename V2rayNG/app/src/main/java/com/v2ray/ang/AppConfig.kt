@@ -116,8 +116,6 @@ object AppConfig {
     const val TAG_DNS = "dns-module"
     const val TAG_DOMESTIC_DNS = "domestic-dns"
     const val TAG_DIRECT_DOH = "direct-doh"
-    /** Freedom outbound the proxy dials through for a direct-DoH profile (NetDoctor's direct-dial). */
-    const val TAG_DIRECT_DIAL = "direct-dial"
     const val TAG_BALANCER = "balancer-main"
     const val TAG_BALANCER_PRE = "balancer"
 
@@ -191,48 +189,10 @@ object AppConfig {
      *  The core tries them serially and each failure costs up to ~5 s,
      *  so the answering endpoint must not sit behind six dead ones —
      *  that is what made the fix fail on a network where only
-     *  208.67.222.222 answered. Unknown entries are dropped. A
-     *  hostname endpoint counts as known when it can be pinned to its
-     *  bootstrap IPs (see DIRECT_DOH_HOSTNAME_BOOTSTRAPS); it is
-     *  written first, before the IP-based chain. */
+     *  208.67.222.222 answered. Unknown entries are dropped. */
     fun orderedDirectDohAddresses(preferred: List<String>): List<String> {
-        val known = preferred.filter { isDirectDohAddress(it) }.distinct()
+        val known = preferred.filter { it in DIRECT_DOH_ADDRESSES }.distinct()
         return (known + DIRECT_DOH_ADDRESSES).distinct()
-    }
-
-    /** Hostname of a DoH endpoint URL ("https://host/path" -> "host"); "" when it has none. */
-    fun dohUrlHostname(url: String): String {
-        return url.substringAfter("://", "").substringBefore('/').substringBefore(':')
-    }
-
-    /** Bootstrap IPs for a hostname DoH endpoint, or empty when the
-     *  endpoint is IP-based or cannot be pinned. Mirrors the
-     *  bootstrapIps of the hostname DoH endpoints in the diagnose's
-     *  DnsResolver enum (core code cannot import that enum); the
-     *  consistency test in DnsResolverTest keeps the two in sync.
-     *  cloudflare-dns.com is deliberately absent: it has no hardcoded
-     *  bootstrap IPs, so the fix cannot pin it and it stays
-     *  probe-only. */
-    val DIRECT_DOH_HOSTNAME_BOOTSTRAPS: Map<String, List<String>> = mapOf(
-        "dns.google" to listOf("8.8.8.8", "8.8.4.4"),
-        "mozilla.cloudflare-dns.com" to listOf("104.16.248.249", "104.16.249.249"),
-        "doh.opendns.com" to listOf("146.112.41.2"),
-        "dns.adguard-dns.com" to listOf("94.140.14.14", "94.140.15.15"),
-        "dns.nextdns.io" to listOf("45.90.28.0", "45.90.30.0"),
-        "freedns.controld.com" to listOf("76.76.2.0", "76.76.10.0"),
-        "doh.cleanbrowsing.org" to listOf("185.228.168.9"),
-        "doh.libredns.gr" to listOf("116.202.176.26"),
-        "doh.dns4all.eu" to listOf("194.0.5.3"),
-        "dns.quad9.net" to listOf("9.9.9.9", "149.112.112.112"),
-        "doh.mullvad.net" to listOf("194.242.2.2"),
-    )
-
-    /** Whether a DoH endpoint URL may be used in the direct-DoH fix:
-     *  an IP-based endpoint from DIRECT_DOH_ADDRESSES, or a hostname
-     *  endpoint that can be pinned to its bootstrap IPs. */
-    fun isDirectDohAddress(url: String): Boolean {
-        if (url in DIRECT_DOH_ADDRESSES) return true
-        return dohUrlHostname(url) in DIRECT_DOH_HOSTNAME_BOOTSTRAPS
     }
     const val DNS_VPN = "1.1.1.1"
     const val GEOSITE_PRIVATE = "geosite:private"

@@ -66,12 +66,9 @@ enum class DnsResolver(
     // Hostname endpoints from NetDoctor, with hardcoded bootstrap IPs:
     // the TLS handshake carries the hostname as SNI and connects to a
     // bootstrap IP the filter may not have blocklisted, unlike the
-    // well-known DoH IPs. The direct-DoH fix can use one when the
-    // diagnose found it answering: the generated config pins its
-    // hostname to these bootstrap IPs in dns.hosts (see
-    // AppConfig.DIRECT_DOH_HOSTNAME_BOOTSTRAPS), so the core never
-    // asks the system resolver for it. Verified answering from
-    // outside Iran, 2026-11-29.
+    // well-known DoH IPs. Probe-only — the direct-DoH fix is IP-based,
+    // so these cannot be ordered into it (see preferredDohAddress).
+    // Verified answering from outside Iran, 2026-11-29.
     DOH_DNS_GOOGLE("DoH dns.google", "https://dns.google/dns-query", listOf("8.8.8.8", "8.8.4.4")),
     DOH_MOZILLA_CF("DoH mozilla.cloudflare-dns.com", "https://mozilla.cloudflare-dns.com/dns-query", listOf("104.16.248.249", "104.16.249.249")),
     DOH_OPENDNS("DoH doh.opendns.com", "https://doh.opendns.com/dns-query", listOf("146.112.41.2")),
@@ -85,12 +82,14 @@ enum class DnsResolver(
     // HTTP/1.1 DoH — over HTTP/2 (which OkHttp negotiates) both
     // answer with a valid DNS response (re-tested 2026-11-29).
     // doh.dns4all.eu is also the primary DoH in NetDoctor's own
-    // working fix, pinned there to 194.0.5.3.
+    // working fix, pinned there to 194.0.5.3. Probe-only, like the
+    // other hostname endpoints above.
     DOH_DNS4ALL("DoH doh.dns4all.eu", "https://doh.dns4all.eu/dns-query", listOf("194.0.5.3")),
     DOH_QUAD9_DOMAIN("DoH dns.quad9.net", "https://dns.quad9.net/dns-query", listOf("9.9.9.9", "149.112.112.112")),
     // A third hostname endpoint wrongly excluded in 88fb3d86 (plain
     // curl got no response, 000): over HTTP/2 it answers with a valid
-    // DNS response (re-tested 2026-11-29).
+    // DNS response (re-tested 2026-11-29). Probe-only, like the
+    // other hostname endpoints above.
     DOH_MULLVAD_DOMAIN("DoH doh.mullvad.net", "https://doh.mullvad.net/dns-query", listOf("194.242.2.2"));
 
     /** Hostname of the DoH endpoint, or "" for the system resolver. */
