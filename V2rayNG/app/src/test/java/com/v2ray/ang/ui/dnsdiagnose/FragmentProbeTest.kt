@@ -102,8 +102,15 @@ class FragmentProbeTest {
     }
 
     @Test
-    fun `presets include both frag a recipes`() {
-        val ids = FRAGMENT_PRESETS.mapNotNull { it.recipeId }
-        assertEquals(listOf("frag-a", "frag-a-reordered"), ids)
+    fun `single masks first and only the reordered recipe as fallback`() {
+        assertEquals(emptyList<String>(), FRAGMENT_PRESETS.mapNotNull { it.recipeId })
+        assertEquals(listOf("frag-a-reordered"), FRAGMENT_FALLBACK_PRESETS.mapNotNull { it.recipeId })
+    }
+
+    @Test
+    fun `fallback runs only when no single mask completed`() {
+        val failed = FRAGMENT_PRESETS.map { trial(it, false, null) }
+        assertEquals(true, needsFragmentFallback(failed))
+        assertEquals(false, needsFragmentFallback(failed.dropLast(1) + trial(FRAGMENT_PRESETS[2], true, 272)))
     }
 }

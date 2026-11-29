@@ -118,10 +118,13 @@ object TlsProbe {
         // Fragment trials only where fragment is the offered fix: the
         // real SNI is filtered while a harmless one reaches the server.
         val trials = if (fragmentConfig != null && shouldOfferFragmentFix(verdict)) {
-            FRAGMENT_PRESETS.map { preset ->
+            val tryPreset: suspend (FragmentPreset) -> FragmentTrialResult = { preset ->
                 val result = probeTls(ip, port, TlsProbeVariant.REAL_SNI, realSni, alpn, preset to fragmentConfig)
                 FragmentTrialResult(preset, result.outcome, result.latencyMs)
             }
+            val simple = FRAGMENT_PRESETS.map { tryPreset(it) }
+            // The layered recipe only when no single mask got through.
+            if (needsFragmentFallback(simple)) simple + FRAGMENT_FALLBACK_PRESETS.map { tryPreset(it) } else simple
         } else {
             emptyList()
         }

@@ -20,15 +20,24 @@ import com.v2ray.ang.core.FragmentRecipes
  *  are empty. */
 data class FragmentPreset(val length: String, val interval: String, val recipeId: String? = null)
 
-/** The presets tried: three single masks from small pieces to large
- *  ones, then the layered FragA recipes as written and reordered. */
+/** The presets tried first: three single masks from small pieces to
+ *  large ones. */
 val FRAGMENT_PRESETS = listOf(
     FragmentPreset(length = "10-20", interval = "10-20"),
     FragmentPreset(length = "50-100", interval = "10-20"),
     FragmentPreset(length = "100-200", interval = "10-20"),
-    FragmentPreset(length = "", interval = "", recipeId = FragmentRecipes.FRAG_A.id),
+)
+
+/** Tried only when no single mask completed the handshake: the layered
+ *  FragA recipe in working order (merge, then tiny records, then TCP
+ *  pieces). FragA as written is not tried: its merge layer ends up
+ *  last and joins the pieces back into one write. */
+val FRAGMENT_FALLBACK_PRESETS = listOf(
     FragmentPreset(length = "", interval = "", recipeId = FragmentRecipes.FRAG_A_REORDERED.id),
 )
+
+/** Whether the fallback presets run after [trials] of the single masks. */
+fun needsFragmentFallback(trials: List<FragmentTrialResult>): Boolean = trials.none(::isSelectableTrial)
 
 /**
  * How the trials cut the ClientHello, mirroring what the profile's
