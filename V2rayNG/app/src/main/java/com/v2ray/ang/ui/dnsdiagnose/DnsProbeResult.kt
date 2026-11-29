@@ -85,7 +85,12 @@ enum class DnsResolver(
     // working fix, pinned there to 194.0.5.3. Probe-only, like the
     // other hostname endpoints above.
     DOH_DNS4ALL("DoH doh.dns4all.eu", "https://doh.dns4all.eu/dns-query", listOf("194.0.5.3")),
-    DOH_QUAD9_DOMAIN("DoH dns.quad9.net", "https://dns.quad9.net/dns-query", listOf("9.9.9.9", "149.112.112.112"));
+    DOH_QUAD9_DOMAIN("DoH dns.quad9.net", "https://dns.quad9.net/dns-query", listOf("9.9.9.9", "149.112.112.112")),
+    // A third hostname endpoint wrongly excluded in 88fb3d86 (plain
+    // curl got no response, 000): over HTTP/2 it answers with a valid
+    // DNS response (re-tested 2026-11-29). Probe-only, like the
+    // other hostname endpoints above.
+    DOH_MULLVAD_DOMAIN("DoH doh.mullvad.net", "https://doh.mullvad.net/dns-query", listOf("194.242.2.2"));
 
     /** Hostname of the DoH endpoint, or "" for the system resolver. */
     val hostName: String

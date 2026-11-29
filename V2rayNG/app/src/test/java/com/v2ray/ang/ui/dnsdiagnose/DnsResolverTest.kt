@@ -24,6 +24,7 @@ class DnsResolverTest {
         DnsResolver.DOH_LIBREDNS,
         DnsResolver.DOH_DNS4ALL,
         DnsResolver.DOH_QUAD9_DOMAIN,
+        DnsResolver.DOH_MULLVAD_DOMAIN,
     )
 
     @Test
