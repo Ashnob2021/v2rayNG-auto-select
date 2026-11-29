@@ -629,7 +629,7 @@
     <string name="sni_fix_applied_note">The connection now sends the SNI with mixed letter case, so a case-sensitive filter no longer matches it.</string>
     <string name="sni_fix_try_note">The probe could not prove the mixed-case SNI reaches the server — the case comparison did not complete. Try it; the core test will show whether the config connects with it.</string>
     <string name="conn_diagnose_fingerprint_note">The probe uses the phone TLS stack, so it cannot reproduce the profile fingerprint; changing the fingerprint stays a fix to try.</string>
-    <string name="conn_diagnose_tls_skipped_reality">TLS probe skipped — this is a REALITY config. A plain TLS handshake is not a REALITY handshake, so it cannot prove anything here.</string>
+    <string name="conn_diagnose_reality_tls_note">This is a REALITY config: the handshakes above test the front-domain TLS, not REALITY itself. Only the core test proves REALITY connects.</string>
     <string name="conn_diagnose_tls_skipped_no_tls">TLS probe skipped — this config does not use TLS.</string>
     <string name="core_test_title">Test through the core</string>
     <string name="core_test_desc">Runs the real connection through the Xray core, the same way the app connects. This is the final proof the probes cannot give.</string>

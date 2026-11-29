@@ -111,7 +111,7 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                     tlsSkipped = connection?.tlsSkipped,
                     ws = connection?.ws,
                     wsVerdict = connection?.wsVerdict,
-                    sniFixOffered = shouldOfferSniFix(connection?.sniVerdict, caseSni, storedSni),
+                    sniFixOffered = shouldOfferSniFix(connection?.sniVerdict, caseSni, storedSni, isReality = _uiState.value.isReality),
                 )
             }
         }
@@ -225,10 +225,11 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
     /**
      * TCP, then SNI/TLS, against the IP the DNS stage trusted. Runs only
      * when the DNS stage produced an IP to dial and the profile has a
-     * port. TLS handshakes run only for TLS configs. For REALITY the
-     * plain-TLS probe is skipped: it is not a REALITY handshake, so it
-     * would report "TLS is blocked" for a server that works fine over
-     * REALITY. For anything else the TCP result alone is reported.
+     * port. TLS handshakes run for TLS configs and, as a front-domain
+     * probe, for REALITY configs: the real SNI there is the front
+     * domain, so the handshakes prove whether that SNI is filtered —
+     * not whether REALITY connects. For anything else the TCP result
+     * alone is reported.
      */
     private suspend fun runConnectionProbes(
         results: List<DnsProbeResult>,
@@ -266,8 +267,18 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                 connection.copy(ws = ws, wsVerdict = evaluateWsVerdict(ws))
             }
             TlsProbeMode.REALITY -> {
-                val tcp = TlsProbe.probeTcp(ip, port)
-                ConnectionProbeResult(tcp, emptyList(), SniVerdictKind.SKIPPED, TlsSkippedReason.REALITY)
+                // Front-domain TLS probe: the real SNI for a REALITY
+                // config is the front domain (profile.sni is the
+                // serverName). A plain TLS handshake is not a REALITY
+                // handshake, so this proves the front-domain SNI and
+                // the TLS layer are not filtered — not that REALITY
+                // connects. That proof is the core test. No case
+                // variant: the fix it would justify (mixed-case SNI)
+                // is never offered for REALITY, since the server
+                // expects the exact serverName.
+                val frontDomainSni = storedSniForProbe(profile, domain)
+                val alpn = profile.alpn?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                TlsProbe.probeConnection(ip, port, frontDomainSni, alpn, includeCaseVariant = false)
             }
             TlsProbeMode.NONE -> {
                 val tcp = TlsProbe.probeTcp(ip, port)

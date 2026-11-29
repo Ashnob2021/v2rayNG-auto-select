@@ -407,6 +407,31 @@ class TlsProbeTest {
     }
 
     @Test
+    fun `reality never offers the sni fix`() {
+        // The front-domain SNI must match the server's serverName
+        // exactly; changing its letter case would break the REALITY
+        // handshake. So the mixed-case fix is never offered for
+        // REALITY configs, even when the verdict proves the
+        // front-domain SNI is filtered case-sensitively.
+        assertFalse(
+            shouldOfferSniFix(
+                SniVerdictKind.CASE_SENSITIVE,
+                tls(TlsProbeVariant.CASE_SNI, TlsOutcome.HANDSHAKE_OK),
+                "swcdn.apple.com",
+                isReality = true,
+            )
+        )
+        assertFalse(
+            shouldOfferSniFix(
+                SniVerdictKind.FILTERED,
+                tls(TlsProbeVariant.CASE_SNI, TlsOutcome.TIMEOUT),
+                "swcdn.apple.com",
+                isReality = true,
+            )
+        )
+    }
+
+    @Test
     fun `no real sni result means skipped`() {
         assertEquals(SniVerdictKind.SKIPPED, evaluateSniVerdict(null, null, null))
     }

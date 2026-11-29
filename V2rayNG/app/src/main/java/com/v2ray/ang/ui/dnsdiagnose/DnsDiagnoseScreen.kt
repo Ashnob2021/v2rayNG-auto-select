@@ -624,11 +624,18 @@ private fun ConnectionSection(state: DnsDiagnoseUiState) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    when (state.tlsSkipped) {
-        TlsSkippedReason.REALITY -> Text(
-            text = stringResource(R.string.conn_diagnose_tls_skipped_reality),
-            style = MaterialTheme.typography.bodyMedium,
+    // For a REALITY config the handshakes above test the
+    // front-domain TLS, not REALITY itself: say so, so a failed
+    // handshake is not read as "REALITY is blocked". Only the
+    // core test proves REALITY connects.
+    if (state.isReality && state.tls.isNotEmpty()) {
+        Text(
+            text = stringResource(R.string.conn_diagnose_reality_tls_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+    when (state.tlsSkipped) {
         TlsSkippedReason.NOT_TLS -> Text(
             text = stringResource(R.string.conn_diagnose_tls_skipped_no_tls),
             style = MaterialTheme.typography.bodyMedium,

@@ -406,11 +406,11 @@ enum class SniVerdictKind {
 
 /**
  * Whether a plain TLS/SNI probe means anything for a config.
- * TLS configs get the full probe. REALITY configs do not: a plain TLS
- * handshake is not a REALITY handshake, so the probe would report
- * "TLS is blocked" for a server that works fine over REALITY — exactly
- * the false verdict this exists to avoid. Anything else has no TLS
- * handshake to test at all.
+ * TLS configs get the full probe. REALITY configs get a front-domain
+ * probe: the real SNI is the front domain (serverName), and the
+ * handshake proves the front-domain SNI and the TLS layer are not
+ * filtered — not that REALITY itself works. That proof is the core
+ * test. Anything else has no TLS handshake to test at all.
  */
 enum class TlsProbeMode {
     TLS,
@@ -419,7 +419,6 @@ enum class TlsProbeMode {
 }
 
 enum class TlsSkippedReason {
-    REALITY,
     NOT_TLS,
 }
 
@@ -494,13 +493,18 @@ fun evaluateSniVerdict(
  * already reach the server and fail (that would be evidence the case
  * change does not help). INCONCLUSIVE is excluded: no handshake
  * reached the server at all, so the probe has no information about
- * the SNI. Pure logic, covered by unit tests.
+ * the SNI. Never offered for REALITY configs: the SNI there is the
+ * front domain and must match the server's serverName exactly, so
+ * changing its letter case would break the REALITY handshake.
+ * Pure logic, covered by unit tests.
  */
 fun shouldOfferSniFix(
     verdict: SniVerdictKind?,
     caseSni: TlsProbeResult?,
     storedSni: String?,
+    isReality: Boolean = false,
 ): Boolean {
+    if (isReality) return false
     if (verdict == null ||
         verdict == SniVerdictKind.SKIPPED ||
         verdict == SniVerdictKind.NOT_BLOCKED
