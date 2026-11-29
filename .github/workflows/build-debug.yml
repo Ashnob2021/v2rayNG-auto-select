@@ -85,35 +85,16 @@ jobs:
         distribution: 'temurin'
         java-version: '21'
 
-    - name: Build playstore debug APK
+    # Only the fdroid flavor is built and uploaded: the diagnose
+    # work is tested on the fdroid flavor (com.v2ray.ang.fdroid),
+    # and only its arm64-v8a APK is needed — no playstore build,
+    # no universal APK.
+    - name: Build fdroid debug APK
       run: |
         cd ${{ github.workspace }}/V2rayNG
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
-        ./gradlew assemblePlaystoreDebug --no-daemon
-
-    # The fdroid flavor is a different app (com.v2ray.ang.fdroid) from
-    # the playstore one (com.v2ray.ang), so it installs alongside it
-    # instead of conflicting with it. Build it too: the diagnose work
-    # is tested on the fdroid flavor.
-    - name: Build fdroid debug APK
-      run: |
-        cd ${{ github.workspace }}/V2rayNG
         ./gradlew assembleFdroidDebug --no-daemon
-
-    - name: Upload arm64-v8a debug APK
-      uses: actions/upload-artifact@v7
-      if: ${{ success() }}
-      with:
-        name: arm64-v8a-debug
-        path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/playstore/debug/*arm64-v8a*.apk
-
-    - name: Upload universal debug APK
-      uses: actions/upload-artifact@v7
-      if: ${{ success() }}
-      with:
-        name: universal-debug
-        path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/playstore/debug/*universal*.apk
 
     - name: Upload arm64-v8a fdroid debug APK
       uses: actions/upload-artifact@v7
@@ -121,10 +102,3 @@ jobs:
       with:
         name: arm64-v8a-debug-fdroid
         path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/fdroid/debug/*arm64-v8a*.apk
-
-    - name: Upload universal fdroid debug APK
-      uses: actions/upload-artifact@v7
-      if: ${{ success() }}
-      with:
-        name: universal-debug-fdroid
-        path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/fdroid/debug/*universal*.apk
