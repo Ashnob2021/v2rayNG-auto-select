@@ -80,37 +80,4 @@ class FragmentProbeTest {
         assertNull(pickBestFragment(trials))
         assertNull(pickBestFragment(emptyList()))
     }
-
-    private fun trial(preset: FragmentPreset, ok: Boolean, latency: Long?) =
-        FragmentTrialResult(preset, if (ok) TlsOutcome.HANDSHAKE_OK else TlsOutcome.TIMEOUT, latency)
-
-    @Test
-    fun `apply uses the picked trial when it completed`() {
-        val small = FRAGMENT_PRESETS[0]
-        val big = FRAGMENT_PRESETS[2]
-        val trials = listOf(trial(small, true, 386), trial(big, true, 266))
-        assertEquals(small, presetToApply(trials, selected = small, best = big))
-    }
-
-    @Test
-    fun `apply falls back to the suggested one when nothing or a failed trial is picked`() {
-        val small = FRAGMENT_PRESETS[0]
-        val big = FRAGMENT_PRESETS[2]
-        val trials = listOf(trial(small, false, null), trial(big, true, 266))
-        assertEquals(big, presetToApply(trials, selected = null, best = big))
-        assertEquals(big, presetToApply(trials, selected = small, best = big))
-    }
-
-    @Test
-    fun `single masks first and only the reordered recipe as fallback`() {
-        assertEquals(emptyList<String>(), FRAGMENT_PRESETS.mapNotNull { it.recipeId })
-        assertEquals(listOf("frag-a-reordered"), FRAGMENT_FALLBACK_PRESETS.mapNotNull { it.recipeId })
-    }
-
-    @Test
-    fun `fallback runs only when no single mask completed`() {
-        val failed = FRAGMENT_PRESETS.map { trial(it, false, null) }
-        assertEquals(true, needsFragmentFallback(failed))
-        assertEquals(false, needsFragmentFallback(failed.dropLast(1) + trial(FRAGMENT_PRESETS[2], true, 272)))
-    }
 }

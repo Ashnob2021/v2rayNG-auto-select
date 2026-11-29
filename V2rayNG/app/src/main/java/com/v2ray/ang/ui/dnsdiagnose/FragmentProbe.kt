@@ -1,7 +1,5 @@
 package com.v2ray.ang.ui.dnsdiagnose
 
-import com.v2ray.ang.core.FragmentRecipes
-
 /**
  * Fragment trials for a FILTERED SNI: the TLS probe sends the real-SNI
  * ClientHello in pieces, once per preset, and the fastest preset whose
@@ -14,30 +12,15 @@ import com.v2ray.ang.core.FragmentRecipes
  * the proof.
  */
 
-/** One fragment setting to try: length and interval as Xray ranges
- *  ("a-b"), or, with [recipeId], a layered recipe
- *  ([com.v2ray.ang.core.FragmentRecipes]) whose length and interval
- *  are empty. */
-data class FragmentPreset(val length: String, val interval: String, val recipeId: String? = null)
+/** One fragment setting to try: length and interval as Xray ranges ("a-b"). */
+data class FragmentPreset(val length: String, val interval: String)
 
-/** The presets tried first: three single masks from small pieces to
- *  large ones. */
+/** The three presets tried, from small pieces to large ones. */
 val FRAGMENT_PRESETS = listOf(
     FragmentPreset(length = "10-20", interval = "10-20"),
     FragmentPreset(length = "50-100", interval = "10-20"),
     FragmentPreset(length = "100-200", interval = "10-20"),
 )
-
-/** Tried only when no single mask completed the handshake: the layered
- *  FragA recipe in working order (merge, then tiny records, then TCP
- *  pieces). FragA as written is not tried: its merge layer ends up
- *  last and joins the pieces back into one write. */
-val FRAGMENT_FALLBACK_PRESETS = listOf(
-    FragmentPreset(length = "", interval = "", recipeId = FragmentRecipes.FRAG_A_REORDERED.id),
-)
-
-/** Whether the fallback presets run after [trials] of the single masks. */
-fun needsFragmentFallback(trials: List<FragmentTrialResult>): Boolean = trials.none(::isSelectableTrial)
 
 /**
  * How the trials cut the ClientHello, mirroring what the profile's
@@ -112,16 +95,6 @@ private fun cut(bytes: ByteArray, length: IntRange, limit: Int, pick: (IntRange)
         offset += size
     }
     return pieces
-}
-
-/** Whether [trial] can be applied: only a completed handshake. */
-fun isSelectableTrial(trial: FragmentTrialResult): Boolean = trial.outcome == TlsOutcome.HANDSHAKE_OK
-
-/** The preset Apply stores: the user's pick when it is still one of
- *  the selectable trials, otherwise the suggested one. */
-fun presetToApply(trials: List<FragmentTrialResult>, selected: FragmentPreset?, best: FragmentPreset?): FragmentPreset? {
-    if (selected != null && trials.any { it.preset == selected && isSelectableTrial(it) }) return selected
-    return best
 }
 
 /** The preset to suggest: the fastest whose handshake completed; null when none did. */

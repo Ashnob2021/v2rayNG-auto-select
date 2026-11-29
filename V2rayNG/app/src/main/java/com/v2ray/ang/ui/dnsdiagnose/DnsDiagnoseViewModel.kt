@@ -59,7 +59,6 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                     fragmentEnabled = profile.fragmentEnabled,
                     fragmentLength = profile.fragmentLength,
                     fragmentInterval = profile.fragmentInterval,
-                    fragmentRecipe = profile.fragmentRecipe,
                     isReality = tlsProbeMode(profile.security) == TlsProbeMode.REALITY,
                 )
             }
@@ -80,7 +79,6 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
             DnsDiagnoseAction.RevertSniFix -> revertSniFix()
             DnsDiagnoseAction.ApplyFragmentFix -> setFragmentFix(true)
             DnsDiagnoseAction.RevertFragmentFix -> setFragmentFix(false)
-            is DnsDiagnoseAction.SelectFragmentTrial -> selectFragmentTrial(action.preset)
             DnsDiagnoseAction.TestCore -> runCoreTest()
         }
     }
@@ -91,7 +89,7 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
         probeJob?.cancel()
         probeJob = viewModelScope.launch(Dispatchers.IO) {
             _uiState.update {
-                it.copy(probing = true, rows = emptyList(), verdict = null, tcp = null, tls = emptyList(), sniVerdict = null, sniFixOffered = false, fragmentFixOffered = false, fragmentTrials = emptyList(), fragmentBest = null, fragmentSelected = null, tlsSkipped = null, ws = null, wsVerdict = null)
+                it.copy(probing = true, rows = emptyList(), verdict = null, tcp = null, tls = emptyList(), sniVerdict = null, sniFixOffered = false, fragmentFixOffered = false, fragmentTrials = emptyList(), fragmentBest = null, tlsSkipped = null, ws = null, wsVerdict = null)
             }
             var results = DnsProbe.probeDomain(domain, app)
             var evaluation = evaluateVerdict(results)
@@ -204,21 +202,12 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
         }
     }
 
-    /** The user's pick among the fragment trials; only a trial whose
-     *  handshake completed can be picked. Nothing is stored until Apply. */
-    private fun selectFragmentTrial(preset: FragmentPreset) {
-        val trial = _uiState.value.fragmentTrials.firstOrNull { it.preset == preset } ?: return
-        if (!isSelectableTrial(trial)) return
-        _uiState.update { it.copy(fragmentSelected = preset) }
-    }
-
     /**
      * Per-profile fragment fix: only this profile's ClientHello is
      * fragmented; the global switch is not touched. Apply stores the
-     * trial the user picked, else the suggested one (fastest completed
-     * handshake), on the profile: a length and interval, or a layered
-     * recipe id; no values when none passed, so Settings → Fragment
-     * is used. Revert clears the flag, the values and the recipe, leaving the profile
+     * preset the fragment trials picked (fastest completed handshake) on
+     * the profile, or no values when none passed, so Settings → Fragment
+     * is used. Revert clears the flag and the values, leaving the profile
      * as it was. The probes are not re-run: the plain handshakes would
      * show the same FILTERED verdict. The proof is connecting with the
      * profile in the main app.
@@ -227,14 +216,11 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
         val profile = currentProfile ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val state = _uiState.value
-                val chosen = if (enabled) presetToApply(state.fragmentTrials, state.fragmentSelected, state.fragmentBest) else null
-                val recipe = chosen?.recipeId
+                val best = if (enabled) _uiState.value.fragmentBest else null
                 val updated = profile.copy(
                     fragmentEnabled = enabled,
-                    fragmentLength = if (recipe == null) chosen?.length else null,
-                    fragmentInterval = if (recipe == null) chosen?.interval else null,
-                    fragmentRecipe = recipe,
+                    fragmentLength = best?.length,
+                    fragmentInterval = best?.interval,
                 )
                 MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
                 currentProfile = updated
@@ -244,7 +230,6 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                             fragmentEnabled = enabled,
                             fragmentLength = updated.fragmentLength,
                             fragmentInterval = updated.fragmentInterval,
-                            fragmentRecipe = updated.fragmentRecipe,
                         )
                     }
                     toast(if (enabled) R.string.fragment_fix_applied else R.string.dns_diagnose_reverted)

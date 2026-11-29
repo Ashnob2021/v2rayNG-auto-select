@@ -619,7 +619,7 @@
     <string name="conn_diagnose_ws_reached">سرور به درخواست آپگرید جواب داد ولی آن را رد کرد (HTTP %1$d). مسیر باز است، پس ترنسپورت بلاک نیست — تست هسته پایین‌تر تعیین می‌کند کانفیگ وصل می‌شود یا نه.</string>
     <string name="conn_diagnose_ws_blocked">وب‌سوکت بلاک است — آپگرید به سرور نرسید.</string>
     <string name="fragment_fix_title">اصلاح: فرگمنت برای همین کانفیگ</string>
-    <string name="fragment_fix_note">SNI واقعی فیلتر است: یک SNI بی‌خطر به همین سرور می‌رسد، ولی SNI واقعی نه. فرگمنت ClientHello را تکه‌تکه می‌کند تا فیلتر نتواند SNI را یک‌جا بخواند. فقط روی همین کانفیگ اعمال می‌شود؛ کلید سراسری تنظیمات → فرگمنت دست نمی‌خورد. «اعمال» تنظیم انتخاب‌شده‌ی پایین را روی همین کانفیگ ذخیره می‌کند: همان پیشنهادی، مگر اینکه دیگری را انتخاب کنی.</string>
+    <string name="fragment_fix_note">SNI واقعی فیلتر است: یک SNI بی‌خطر به همین سرور می‌رسد، ولی SNI واقعی نه. فرگمنت ClientHello را تکه‌تکه می‌کند تا فیلتر نتواند SNI را یک‌جا بخواند. فقط روی همین کانفیگ اعمال می‌شود؛ کلید سراسری تنظیمات → فرگمنت دست نمی‌خورد. «اعمال» تنظیم پیشنهادی پایین را روی همین کانفیگ ذخیره می‌کند.</string>
     <string name="fragment_fix_apply">اعمال فرگمنت روی همین کانفیگ</string>
     <string name="fragment_fix_applied">فرگمنت روی همین کانفیگ اعمال شد</string>
     <string name="fragment_fix_applied_note">فقط همین کانفیگ ClientHello را تکه‌تکه می‌فرستد. پروب‌های این صفحه فرگمنت نمی‌کنند، پس هنوز SNI را فیلتر نشان می‌دهند؛ برای دیدن نتیجه، در صفحه‌ی اصلی با همین کانفیگ وصل شو.</string>
@@ -630,9 +630,6 @@
     <string name="fragment_trials_limit">آزمون‌ها با TLS خود گوشی و بدون بسته‌های noise انجام می‌شوند، پس تنظیم موفق یک نشانه‌ی قوی است نه اثبات. اثبات، وصل شدن است.</string>
     <string name="fragment_values_in_use">در حال استفاده: طول %1$s · فاصله %2$s میلی‌ثانیه</string>
     <string name="fragment_values_settings">در حال استفاده: مقادیر تنظیمات → فرگمنت</string>
-    <string name="fragment_values_recipe">در حال استفاده: %1$s</string>
-    <string name="fragment_recipe_frag_a">لایه‌های FragA همان‌طور که نوشته شده</string>
-    <string name="fragment_recipe_frag_a_reordered">لایه‌های FragA با ترتیب برعکس</string>
     <string name="sni_fix_title">اصلاح: SNI با حروف متفاوت</string>
     <string name="sni_fix_note">فیلترینگ SNI به بزرگی و کوچکی حروف حساس است: شکل کوچیک بلاک است، ولی همان SNI با حروف متفاوت به سرور می‌رسد. این اصلاح SNI را با حروف متفاوت می‌فرستد تا فیلتر دیگر آن را نگیرد.</string>
     <string name="sni_fix_apply">اعمال SNI با حروف متفاوت</string>

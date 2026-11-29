@@ -105,13 +105,6 @@ data class ProfileItem(
     /** Fragment interval range in ms ("a-b") picked with
      *  [fragmentLength]; null uses Settings → Fragment. */
     var fragmentInterval: String? = null,
-
-    /** Layered fragment recipe ([com.v2ray.ang.core.FragmentRecipes] id)
-     *  picked for THIS profile from the diagnose's fragment trials; when
-     *  set, it replaces [fragmentLength]/[fragmentInterval] and the
-     *  Settings → Fragment mask. Only read while [fragmentEnabled] is on;
-     *  null or an unknown id uses the single fragment mask. */
-    var fragmentRecipe: String? = null,
 ) {
 
     companion object {
