@@ -1,5 +1,9 @@
 package com.v2ray.ang.ui.dnsdiagnose
 
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+
 /**
  * State of the core test: a real connection through the Xray core, the
  * same way the app itself connects. The probes can only test the
@@ -12,7 +16,12 @@ package com.v2ray.ang.ui.dnsdiagnose
  * which clears the inbounds so it can run alongside a connected core
  * and strips the DNS section — so it does not exercise the direct-DoH
  * fix. DNS is covered by the DNS stage and the fix verification above;
- * this test proves the TLS and transport path through the core.
+ * this test proves the TLS and transport path through the core. The
+ * probe's trusted IP is pinned in the test config's `dns.hosts`
+ * ([pinProbeIpInConfig]) so the core dials the real server: without
+ * it, on a network where the system DNS is poisoned, the core dials
+ * the filtering sinkhole and the measurement hangs on the blackholed
+ * connection instead of answering.
  */
 sealed interface CoreTestState {
     data object Idle : CoreTestState
@@ -84,4 +93,46 @@ fun coreTestStageFromError(message: String?): CoreTestStage {
 fun coreTestStateFromDelay(delayMs: Long, errorMessage: String? = null): CoreTestState {
     return if (delayMs >= 0) CoreTestState.Success(delayMs)
     else CoreTestState.Failed(coreTestStageFromError(errorMessage), errorMessage)
+}
+
+/**
+ * Pins the probe's trusted IP for [domain] into a speed-test config,
+ * so the core test dials the real server instead of the system DNS
+ * answer. Pure logic, covered by unit tests.
+ *
+ * The speed-test config strips the DNS section, so the core resolves
+ * the domain through the system DNS. On a network where the system
+ * DNS is poisoned (it returns the filtering sinkhole), the core dials
+ * the sinkhole and the measurement hangs on the blackholed connection
+ * instead of answering — that is why the core test "does not answer"
+ * for a domain-based config on such a network (2026-11-29: the
+ * World-Civil REALITY config, system DNS 10.10.34.35). The diagnose
+ * already has a trusted IP for the domain (a DoH answer the probes
+ * dialled and reached); pinning it in `dns.hosts` lets the core test
+ * reach the TLS stage and prove the connection, which is its job.
+ * DNS itself is covered by the DNS stage, not by this test.
+ *
+ * This is a test-only pin in the throwaway speed-test config: it does
+ * not change the profile or the direct-DoH fix. It adds a `dns`
+ * section (or merges into the existing one) with a `hosts` entry
+ * mapping the domain to the single IP, the same shape NetDoctor
+ * writes. Returns the config unchanged when there is no domain or IP
+ * to pin, or when the JSON cannot be parsed.
+ */
+fun pinProbeIpInConfig(configJson: String, domain: String, ip: String): String {
+    val domainTrimmed = domain.trim()
+    val ipTrimmed = ip.trim()
+    if (configJson.isBlank() || domainTrimmed.isEmpty() || ipTrimmed.isEmpty()) return configJson
+    return try {
+        val root = JsonParser.parseString(configJson).asJsonObject
+        val dns = root.get("dns")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: JsonObject().also { root.add("dns", it) }
+        val hosts = dns.get("hosts")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: JsonObject().also { dns.add("hosts", it) }
+        val ips = JsonArray().also { it.add(ipTrimmed) }
+        hosts.add(domainTrimmed, ips)
+        root.toString()
+    } catch (e: Exception) {
+        configJson
+    }
 }

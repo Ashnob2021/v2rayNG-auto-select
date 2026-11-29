@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.dnsdiagnose
 
+import com.google.gson.JsonParser
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -125,5 +126,45 @@ class CoreTestTest {
     fun `matching is case-insensitive`() {
         assertEquals(CoreTestStage.DNS, coreTestStageFromError("NO SUCH HOST"))
         assertEquals(CoreTestStage.TLS, coreTestStageFromError("TLS handshake failure"))
+    }
+
+    @Test
+    fun `pin adds a dns hosts entry to a config without a dns section`() {
+        val config = """{"log":{"loglevel":"warning"},"outbounds":[]}"""
+        val pinned = pinProbeIpInConfig(config, "Nlp.dandev.de5.net", "91.198.77.180")
+        val root = JsonParser.parseString(pinned).asJsonObject
+        val hosts = root.get("dns").asJsonObject.get("hosts").asJsonObject
+        val ips = hosts.get("Nlp.dandev.de5.net").asJsonArray
+        assertEquals(1, ips.size())
+        assertEquals("91.198.77.180", ips[0].asString)
+        // The rest of the config is untouched.
+        assertEquals("warning", root.get("log").asJsonObject.get("loglevel").asString)
+    }
+
+    @Test
+    fun `pin merges into an existing dns section and hosts object`() {
+        val config = """{"dns":{"servers":["https://1.1.1.1/dns-query"],"hosts":{"other.example.com":["1.2.3.4"]}},"outbounds":[]}"""
+        val pinned = pinProbeIpInConfig(config, "Nlp.dandev.de5.net", "91.198.77.180")
+        val root = JsonParser.parseString(pinned).asJsonObject
+        val dns = root.get("dns").asJsonObject
+        assertEquals("https://1.1.1.1/dns-query", dns.get("servers").asJsonArray[0].asString)
+        val hosts = dns.get("hosts").asJsonObject
+        assertEquals("1.2.3.4", hosts.get("other.example.com").asJsonArray[0].asString)
+        assertEquals("91.198.77.180", hosts.get("Nlp.dandev.de5.net").asJsonArray[0].asString)
+    }
+
+    @Test
+    fun `pin returns the config unchanged without a domain or ip`() {
+        val config = """{"outbounds":[]}"""
+        assertEquals(config, pinProbeIpInConfig(config, "", "91.198.77.180"))
+        assertEquals(config, pinProbeIpInConfig(config, "Nlp.dandev.de5.net", ""))
+        assertEquals(config, pinProbeIpInConfig(config, "  ", "91.198.77.180"))
+    }
+
+    @Test
+    fun `pin returns the config unchanged for invalid json`() {
+        val config = "not json"
+        assertEquals(config, pinProbeIpInConfig(config, "Nlp.dandev.de5.net", "91.198.77.180"))
+        assertEquals("", pinProbeIpInConfig("", "Nlp.dandev.de5.net", "91.198.77.180"))
     }
 }

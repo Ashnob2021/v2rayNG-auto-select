@@ -312,8 +312,23 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                         result.errorMessage.ifBlank { null }
                     )
                 } else {
+                    // Pin the probe's trusted IP for the domain, so the
+                    // core dials the real server instead of the system
+                    // DNS answer. The speed-test config strips the DNS
+                    // section, so without this the core resolves through
+                    // the system DNS — on a poisoned network that is the
+                    // filtering sinkhole, and the measurement hangs on
+                    // the blackholed connection instead of answering.
+                    // The pin is test-only: it does not change the
+                    // profile or the direct-DoH fix.
+                    val probeIp = _uiState.value.tcp?.ip
+                    val configJson = if (probeIp != null) {
+                        pinProbeIpInConfig(result.content, _uiState.value.domain, probeIp)
+                    } else {
+                        result.content
+                    }
                     val detailed = CoreNativeManager.measureOutboundDelayDetailed(
-                        result.content,
+                        configJson,
                         SettingsManager.getDelayTestUrl()
                     )
                     val delayMs = (detailed as? CoreNativeManager.DelayMeasureResult.Success)?.delayMs ?: -1L
