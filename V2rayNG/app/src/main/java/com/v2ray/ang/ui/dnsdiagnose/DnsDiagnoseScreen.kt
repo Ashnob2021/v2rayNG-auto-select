@@ -271,6 +271,14 @@ private fun DnsDiagnoseContent(
             color = MaterialTheme.colorScheme.primary,
         )
         Text(
+            text = if (state.fragmentLength != null && state.fragmentInterval != null) {
+                stringResource(R.string.fragment_values_in_use, state.fragmentLength, state.fragmentInterval)
+            } else {
+                stringResource(R.string.fragment_values_settings)
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
             text = stringResource(R.string.fragment_fix_applied_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -301,6 +309,7 @@ private fun DnsDiagnoseContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        FragmentTrials(trials = state.fragmentTrials, best = state.fragmentBest)
         Spacer(modifier = Modifier.height(8.dp))
         Button(
             onClick = { onAction(DnsDiagnoseAction.ApplyFragmentFix) },
@@ -735,6 +744,37 @@ private fun tlsVariantText(result: TlsProbeResult): String {
         TlsProbeVariant.NO_SNI -> stringResource(R.string.conn_diagnose_sni_none)
         TlsProbeVariant.CASE_SNI -> stringResource(R.string.conn_diagnose_sni_case, result.sni.orEmpty())
     }
+}
+
+/** The fragment trials of this run, one line each, the suggested one
+ *  marked; or a line saying none completed (Apply then uses Settings). */
+@Composable
+private fun FragmentTrials(trials: List<FragmentTrialResult>, best: FragmentPreset?) {
+    if (trials.isEmpty()) return
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = stringResource(R.string.fragment_trials_title),
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Bold,
+    )
+    trials.forEach { trial ->
+        val label = stringResource(R.string.fragment_trial_values, trial.preset.length, trial.preset.interval)
+        val outcome = tlsOutcomeText(trial.outcome)
+        val latency = trial.latencyMs?.let { stringResource(R.string.server_test_delay_value, it.toInt()) }
+        val line = listOfNotNull(label, outcome, latency).joinToString(" · ")
+        val isBest = trial.preset == best
+        Text(
+            text = if (isBest) stringResource(R.string.fragment_trial_best, line) else line,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (isBest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (isBest) FontWeight.Bold else FontWeight.Normal,
+        )
+    }
+    Text(
+        text = stringResource(if (best == null) R.string.fragment_trials_none else R.string.fragment_trials_limit),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

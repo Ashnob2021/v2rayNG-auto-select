@@ -24,6 +24,13 @@ data class DnsDiagnoseUiState(
     val sniFixOffered: Boolean = false,
     val fragmentEnabled: Boolean = false,
     val fragmentFixOffered: Boolean = false,
+    // The profile's own fragment values (null = Settings → Fragment).
+    val fragmentLength: String? = null,
+    val fragmentInterval: String? = null,
+    // Fragment trials of this run and the preset they suggest (null
+    // when none completed: Apply then uses Settings → Fragment).
+    val fragmentTrials: List<FragmentTrialResult> = emptyList(),
+    val fragmentBest: FragmentPreset? = null,
     // Whether the probe's TLS handshakes carried an ALPN (false
     // when the profile has none). The screen needs it to explain
     // an inconclusive SNI verdict honestly.

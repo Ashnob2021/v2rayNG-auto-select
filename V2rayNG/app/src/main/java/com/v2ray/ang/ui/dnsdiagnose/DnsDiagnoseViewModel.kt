@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.dnsdiagnose
 
 import android.app.Application
 import androidx.lifecycle.viewModelScope
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.CoreNativeManager
@@ -56,6 +57,8 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                     flagOn = profile.directDohEnabled,
                     sniCaseMixed = profile.sniCaseMixed,
                     fragmentEnabled = profile.fragmentEnabled,
+                    fragmentLength = profile.fragmentLength,
+                    fragmentInterval = profile.fragmentInterval,
                     isReality = tlsProbeMode(profile.security) == TlsProbeMode.REALITY,
                 )
             }
@@ -86,7 +89,7 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
         probeJob?.cancel()
         probeJob = viewModelScope.launch(Dispatchers.IO) {
             _uiState.update {
-                it.copy(probing = true, rows = emptyList(), verdict = null, tcp = null, tls = emptyList(), sniVerdict = null, sniFixOffered = false, fragmentFixOffered = false, tlsSkipped = null, ws = null, wsVerdict = null)
+                it.copy(probing = true, rows = emptyList(), verdict = null, tcp = null, tls = emptyList(), sniVerdict = null, sniFixOffered = false, fragmentFixOffered = false, fragmentTrials = emptyList(), fragmentBest = null, tlsSkipped = null, ws = null, wsVerdict = null)
             }
             var results = DnsProbe.probeDomain(domain, app)
             var evaluation = evaluateVerdict(results)
@@ -116,6 +119,8 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                     wsVerdict = connection?.wsVerdict,
                     sniFixOffered = shouldOfferSniFix(connection?.sniVerdict, caseSni, storedSni, isReality = _uiState.value.isReality),
                     fragmentFixOffered = shouldOfferFragmentFix(connection?.sniVerdict),
+                    fragmentTrials = connection?.fragmentTrials.orEmpty(),
+                    fragmentBest = connection?.fragmentTrials?.let { trials -> pickBestFragment(trials)?.preset },
                 )
             }
         }
@@ -199,20 +204,34 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
 
     /**
      * Per-profile fragment fix: only this profile's ClientHello is
-     * fragmented (values from Settings → Fragment); the global switch is
-     * not touched. The phone-stack probe never fragments, so the probes
-     * are not re-run — they would show the same FILTERED verdict. The
-     * proof is connecting with the profile in the main app.
+     * fragmented; the global switch is not touched. Apply stores the
+     * preset the fragment trials picked (fastest completed handshake) on
+     * the profile, or no values when none passed, so Settings → Fragment
+     * is used. Revert clears the flag and the values, leaving the profile
+     * as it was. The probes are not re-run: the plain handshakes would
+     * show the same FILTERED verdict. The proof is connecting with the
+     * profile in the main app.
      */
     private fun setFragmentFix(enabled: Boolean) {
         val profile = currentProfile ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val updated = profile.copy(fragmentEnabled = enabled)
+                val best = if (enabled) _uiState.value.fragmentBest else null
+                val updated = profile.copy(
+                    fragmentEnabled = enabled,
+                    fragmentLength = best?.length,
+                    fragmentInterval = best?.interval,
+                )
                 MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
                 currentProfile = updated
                 withContext(Dispatchers.Main) {
-                    _uiState.update { it.copy(fragmentEnabled = enabled) }
+                    _uiState.update {
+                        it.copy(
+                            fragmentEnabled = enabled,
+                            fragmentLength = updated.fragmentLength,
+                            fragmentInterval = updated.fragmentInterval,
+                        )
+                    }
                     toast(if (enabled) R.string.fragment_fix_applied else R.string.dns_diagnose_reverted)
                 }
             } catch (e: Exception) {
@@ -262,6 +281,16 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
      * not whether REALITY connects. For anything else the TCP result
      * alone is reported.
      */
+    /** How the fragment trials cut the ClientHello: the same packets
+     *  mode and max split the profile's outbound uses (Settings →
+     *  Fragment; "tlshello" becomes a raw cut for REALITY, like
+     *  CoreOutboundBuilder does). */
+    private fun fragmentProbeConfig(isReality: Boolean): FragmentProbeConfig {
+        val packets = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_PACKETS) ?: "tlshello"
+        val maxSplit = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_MAXSPLIT) ?: "10"
+        return FragmentProbeConfig(recordSplit = packets == "tlshello" && !isReality, maxSplit = maxSplit)
+    }
+
     private suspend fun runConnectionProbes(
         results: List<DnsProbeResult>,
     ): ConnectionProbeResult? {
@@ -280,7 +309,11 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                 // Skip the case-variant handshake when the fix is on:
                 // it would only re-test the stored SNI, which is the
                 // form already known to be blocked.
-                val connection = TlsProbe.probeConnection(ip, port, realSni, alpn, includeCaseVariant = !profile.sniCaseMixed)
+                val connection = TlsProbe.probeConnection(
+                    ip, port, realSni, alpn,
+                    includeCaseVariant = !profile.sniCaseMixed,
+                    fragmentConfig = fragmentProbeConfig(isReality = false),
+                )
                 // WebSocket transport probe: only for WS profiles, and
                 // only when the real-SNI handshake completed — otherwise
                 // the TLS stage already explains the failure and the
@@ -309,7 +342,11 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                 // expects the exact serverName.
                 val frontDomainSni = storedSniForProbe(profile, domain)
                 val alpn = profile.alpn?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-                TlsProbe.probeConnection(ip, port, frontDomainSni, alpn, includeCaseVariant = false)
+                TlsProbe.probeConnection(
+                    ip, port, frontDomainSni, alpn,
+                    includeCaseVariant = false,
+                    fragmentConfig = fragmentProbeConfig(isReality = true),
+                )
             }
             TlsProbeMode.NONE -> {
                 val tcp = TlsProbe.probeTcp(ip, port)

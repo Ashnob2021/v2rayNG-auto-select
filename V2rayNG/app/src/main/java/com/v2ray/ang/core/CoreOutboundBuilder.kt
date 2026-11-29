@@ -602,7 +602,7 @@ object CoreOutboundBuilder {
         }
 
         if (profileItem.finalMask.isNullOrEmpty()) {
-            updateOutboundFragment(streamSettings, profileItem.fragmentEnabled)
+            updateOutboundFragment(streamSettings, profileItem.fragmentEnabled, profileItem.fragmentLength, profileItem.fragmentInterval)
         }
     }
 
@@ -615,11 +615,15 @@ object CoreOutboundBuilder {
      *
      * @param streamSettings The streamSettings object to be modified
      * @param profileFragmentEnabled The profile's own fragment flag
+     * @param profileFragmentLength The profile's own fragment length, or null for Settings
+     * @param profileFragmentInterval The profile's own fragment interval, or null for Settings
      * @return true if fragment configuration was successful, false otherwise
      */
     private fun updateOutboundFragment(
         streamSettings: OutboundBean.StreamSettingsBean,
         profileFragmentEnabled: Boolean,
+        profileFragmentLength: String? = null,
+        profileFragmentInterval: String? = null,
     ): Boolean {
         try {
             if (!shouldApplyFragment(
@@ -644,10 +648,18 @@ object CoreOutboundBuilder {
                 type = "fragment",
                 settings = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean(
                     packets = packets,
-                    length = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_LENGTH)
-                        ?: "50-100",
-                    delay = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_INTERVAL)
-                        ?: "10-20",
+                    length = fragmentValue(
+                        profileFragmentEnabled,
+                        profileFragmentLength,
+                        MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_LENGTH),
+                        "50-100",
+                    ),
+                    delay = fragmentValue(
+                        profileFragmentEnabled,
+                        profileFragmentInterval,
+                        MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_INTERVAL),
+                        "10-20",
+                    ),
                     maxSplit = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_MAXSPLIT)
                         ?: "10"
                 )
@@ -707,6 +719,21 @@ object CoreOutboundBuilder {
         if (!globalEnabled && !profileEnabled) return false
         if (security != AppConfig.TLS && security != AppConfig.REALITY) return false
         return !hasDialerProxy
+    }
+
+    /**
+     * Pure choice of one fragment value: the profile's own value when its
+     * fragment flag is on and the value is set (picked by the diagnose's
+     * fragment trials), otherwise Settings → Fragment, otherwise the default.
+     */
+    internal fun fragmentValue(
+        profileEnabled: Boolean,
+        profileValue: String?,
+        settingsValue: String?,
+        default: String,
+    ): String {
+        if (profileEnabled && !profileValue.isNullOrBlank()) return profileValue
+        return settingsValue ?: default
     }
 
     /**

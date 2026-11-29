@@ -29,6 +29,7 @@ import javax.net.ssl.SSLSession
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
+import kotlin.random.Random
 
 /** Probe timeouts, shared by the TLS and WebSocket probes. */
 private const val PROBE_CONNECT_TIMEOUT_MS = 5000
@@ -90,6 +91,7 @@ object TlsProbe {
         realSni: String?,
         alpn: List<String>,
         includeCaseVariant: Boolean = true,
+        fragmentConfig: FragmentProbeConfig? = null,
     ): ConnectionProbeResult {
         val tcp = probeTcp(ip, port)
         if (tcp.outcome != TcpOutcome.CONNECTED) {
@@ -112,7 +114,17 @@ object TlsProbe {
             }
         }
         val verdict = evaluateSniVerdict(tls[0], tls[1], tls[2], tls.getOrNull(3), hasAlpn = alpn.isNotEmpty())
-        return ConnectionProbeResult(tcp, tls, verdict, hasAlpn = alpn.isNotEmpty())
+        // Fragment trials only where fragment is the offered fix: the
+        // real SNI is filtered while a harmless one reaches the server.
+        val trials = if (fragmentConfig != null && shouldOfferFragmentFix(verdict)) {
+            FRAGMENT_PRESETS.map { preset ->
+                val result = probeTls(ip, port, TlsProbeVariant.REAL_SNI, realSni, alpn, preset to fragmentConfig)
+                FragmentTrialResult(preset, result.outcome, result.latencyMs)
+            }
+        } else {
+            emptyList()
+        }
+        return ConnectionProbeResult(tcp, tls, verdict, hasAlpn = alpn.isNotEmpty(), fragmentTrials = trials)
     }
 
     suspend fun probeTcp(ip: String, port: Int): TcpProbeResult = withContext(Dispatchers.IO) {
@@ -133,6 +145,7 @@ object TlsProbe {
         variant: TlsProbeVariant,
         sni: String?,
         alpn: List<String>,
+        fragment: Pair<FragmentPreset, FragmentProbeConfig>? = null,
     ): TlsProbeResult = withContext(Dispatchers.IO) {
         val start = SystemClock.elapsedRealtime()
         val socket = Socket()
@@ -154,7 +167,7 @@ object TlsProbe {
                 params.applicationProtocols = alpn.toTypedArray()
             }
             engine.sslParameters = params
-            driveHandshake(engine, socket)
+            driveHandshake(engine, socket, fragment)
             val latency = SystemClock.elapsedRealtime() - start
             TlsProbeResult(
                 variant = variant,
@@ -186,14 +199,19 @@ object TlsProbe {
 
     /**
      * Drives a TLS handshake by hand through [engine] over [socket],
-     * following NetDoctor's Probes.tls (no fragmentation here — that
-     * is a later stage). Throws on any handshake failure; the caller
+     * following NetDoctor's Probes.tls. With [fragment], the first
+     * flight (the ClientHello) is written in pieces for a fragment trial. Throws on any handshake failure; the caller
      * classifies the exception. A server that closes the connection
      * without a ServerHello surfaces as an [EOFException], which the
      * classifier maps to NETWORK — the same as the SSLSocket probe's
      * socket-level close.
      */
-    private fun driveHandshake(engine: SSLEngine, socket: Socket) {
+    private fun driveHandshake(
+        engine: SSLEngine,
+        socket: Socket,
+        fragment: Pair<FragmentPreset, FragmentProbeConfig>? = null,
+    ) {
+        var fragmentPending = fragment != null
         val out = socket.getOutputStream()
         val inp = socket.getInputStream()
         val session = engine.session
@@ -220,7 +238,11 @@ object TlsProbe {
                     netOut.flip()
                     val bytes = ByteArray(netOut.remaining())
                     netOut.get(bytes)
-                    if (bytes.isNotEmpty()) {
+                    if (bytes.isNotEmpty() && fragmentPending && fragment != null) {
+                        // Only the first flight (the ClientHello) is cut.
+                        fragmentPending = false
+                        writeFragmented(out, bytes, fragment.first, fragment.second)
+                    } else if (bytes.isNotEmpty()) {
                         out.write(bytes)
                         out.flush()
                     }
@@ -260,6 +282,29 @@ object TlsProbe {
                         r.status == SSLEngineResult.Status.BUFFER_OVERFLOW) engine.handshakeStatus
                     else r.handshakeStatus
                 }
+            }
+        }
+    }
+
+    /** Writes [bytes] as [planFragments] cuts them, sleeping a random
+     *  interval of [preset] between writes, like Xray's fragment. */
+    private fun writeFragmented(
+        out: java.io.OutputStream,
+        bytes: ByteArray,
+        preset: FragmentPreset,
+        config: FragmentProbeConfig,
+    ) {
+        val length = parseFragmentRange(preset.length) ?: 50..100
+        val interval = parseFragmentRange(preset.interval) ?: 10..20
+        val maxSplit = parseFragmentRange(config.maxSplit)?.let { Random.nextInt(it.first, it.last + 1) } ?: 10
+        val pieces = planFragments(bytes, length, maxSplit, config.recordSplit) { range ->
+            Random.nextInt(range.first, range.last + 1)
+        }
+        pieces.forEachIndexed { index, piece ->
+            out.write(piece)
+            out.flush()
+            if (index < pieces.lastIndex) {
+                Thread.sleep(Random.nextInt(interval.first, interval.last + 1).toLong())
             }
         }
     }
@@ -486,6 +531,9 @@ data class ConnectionProbeResult(
     // it — a failed handshake without an ALPN may be the missing
     // ALPN, not the SNI or TLS.
     val hasAlpn: Boolean = true,
+    // Fragment trials, one per preset; empty unless the verdict is
+    // FILTERED and the caller asked for them.
+    val fragmentTrials: List<FragmentTrialResult> = emptyList(),
 )
 
 enum class SniVerdictKind {

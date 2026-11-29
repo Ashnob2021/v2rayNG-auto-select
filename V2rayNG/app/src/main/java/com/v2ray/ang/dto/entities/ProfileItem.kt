@@ -96,6 +96,15 @@ data class ProfileItem(
      *  fragment values (packets, length, interval, max split) still come
      *  from Settings → Fragment. */
     var fragmentEnabled: Boolean = false,
+
+    /** Fragment length range ("a-b") the diagnose picked for THIS
+     *  profile from its fragment trials; null uses Settings → Fragment.
+     *  Only read while [fragmentEnabled] is on. */
+    var fragmentLength: String? = null,
+
+    /** Fragment interval range in ms ("a-b") picked with
+     *  [fragmentLength]; null uses Settings → Fragment. */
+    var fragmentInterval: String? = null,
 ) {
 
     companion object {

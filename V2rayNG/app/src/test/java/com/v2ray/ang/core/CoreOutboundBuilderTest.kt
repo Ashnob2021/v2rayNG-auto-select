@@ -1,5 +1,6 @@
 package com.v2ray.ang.core
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -55,5 +56,14 @@ class CoreOutboundBuilderTest {
         assertFalse(CoreOutboundBuilder.shouldApplyFragment(true, true, "none", false))
         assertFalse(CoreOutboundBuilder.shouldApplyFragment(true, true, null, false))
         assertFalse(CoreOutboundBuilder.shouldApplyFragment(true, true, "tls", true))
+    }
+
+    @Test
+    fun `profile fragment values win only while its flag is on`() {
+        assertEquals("10-20", CoreOutboundBuilder.fragmentValue(true, "10-20", "50-100", "50-100"))
+        assertEquals("50-100", CoreOutboundBuilder.fragmentValue(false, "10-20", "50-100", "1-1"))
+        assertEquals("30-40", CoreOutboundBuilder.fragmentValue(true, null, "30-40", "50-100"))
+        assertEquals("30-40", CoreOutboundBuilder.fragmentValue(true, " ", "30-40", "50-100"))
+        assertEquals("50-100", CoreOutboundBuilder.fragmentValue(true, null, null, "50-100"))
     }
 }

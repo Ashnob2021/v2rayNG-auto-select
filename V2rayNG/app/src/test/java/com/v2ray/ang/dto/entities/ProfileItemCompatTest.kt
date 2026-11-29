@@ -42,6 +42,19 @@ class ProfileItemCompatTest {
             ProfileItem::class.java
         )
         assertFalse(profile!!.fragmentEnabled)
+        assertNull(profile.fragmentLength)
+        assertNull(profile.fragmentInterval)
+    }
+
+    @Test
+    fun `profile fragment values round trip`() {
+        val profile = JsonUtil.fromJson(
+            """{"configType":"TROJAN","fragmentEnabled":true,"fragmentLength":"10-20","fragmentInterval":"10-20"}""",
+            ProfileItem::class.java
+        )
+        val reparsed = JsonUtil.fromJson(JsonUtil.toJson(profile), ProfileItem::class.java)
+        assertEquals("10-20", reparsed!!.fragmentLength)
+        assertEquals("10-20", reparsed.fragmentInterval)
     }
 
     @Test
