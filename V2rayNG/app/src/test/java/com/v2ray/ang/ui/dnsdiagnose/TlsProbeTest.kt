@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.EOFException
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketException
@@ -528,5 +529,10 @@ class TlsProbeTest {
         assertEquals(TlsOutcome.HANDSHAKE_FAILED, classifyTlsException(SSLException("Unsupported extension")))
         assertEquals(TlsOutcome.RESET, classifyTlsException(SSLException("Connection reset by peer")))
         assertEquals(TlsOutcome.NETWORK, classifyTlsException(IOException("boom")))
+        // The SSLEngine handshake surfaces a server that closes the
+        // connection without a ServerHello as an EOFException: it is a
+        // socket-level close, not a TLS failure, so it stays NETWORK.
+        assertEquals(TlsOutcome.NETWORK, classifyTlsException(EOFException("server closed the connection")))
+        assertEquals(TlsOutcome.NETWORK, classifyTlsException(EOFException("closed by server")))
     }
 }

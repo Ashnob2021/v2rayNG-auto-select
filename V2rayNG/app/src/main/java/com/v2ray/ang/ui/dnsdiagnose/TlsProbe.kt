@@ -4,8 +4,10 @@ import android.os.SystemClock
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.v2ray.ang.util.Utils
 import com.v2ray.ang.util.alterSniCase
 import java.io.BufferedReader
+import java.io.EOFException
 import java.io.IOException
 import java.io.InputStreamReader
 import java.net.ConnectException
@@ -13,13 +15,17 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketException
 import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
+import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLSession
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
@@ -60,6 +66,14 @@ private fun trustAllContext(): SSLContext {
  * - The handshakes use the phone's TLS stack, so they cannot reproduce
  *   the profile's fingerprint (chrome / randomized): fingerprint stays a
  *   fix to try, not something this probe measures.
+ * - The handshakes are driven by hand through an [SSLEngine], the way
+ *   NetDoctor does it — not through an [SSLSocket]. The SSLSocket
+ *   handshake was closed by the server/DPI on the same IP:port/SNI
+ *   where NetDoctor's SSLEngine handshake succeeded (2026-11-29:
+ *   all three SSLSocket handshakes failed with a network error while
+ *   NetDoctor's handshake to the same REALITY front domain completed
+ *   in 306 ms). The ClientHello the two produce differs; the engine's
+ *   is the one the server accepts.
  * - For REALITY configs the real SNI is the front domain, and a plain
  *   TLS handshake is not a REALITY handshake: reaching the server here
  *   proves the TLS layer and the SNI are not blocked, not that REALITY
@@ -121,34 +135,40 @@ object TlsProbe {
         alpn: List<String>,
     ): TlsProbeResult = withContext(Dispatchers.IO) {
         val start = SystemClock.elapsedRealtime()
-        val plain = Socket()
+        val socket = Socket()
         try {
-            plain.connect(InetSocketAddress(ip, port), PROBE_CONNECT_TIMEOUT_MS)
-            plain.soTimeout = PROBE_HANDSHAKE_TIMEOUT_MS
-            val ssl = trustAllContext().socketFactory.createSocket(plain, ip, port, true) as SSLSocket
-            ssl.use {
-                val params = it.sslParameters
-                params.serverNames = if (sni != null) listOf(SNIHostName(sni)) else emptyList()
-                if (alpn.isNotEmpty()) {
-                    params.applicationProtocols = alpn.toTypedArray()
-                }
-                it.sslParameters = params
-                it.startHandshake()
-                val latency = SystemClock.elapsedRealtime() - start
-                TlsProbeResult(
-                    variant = variant,
-                    sni = sni,
-                    alpn = alpn,
-                    outcome = TlsOutcome.HANDSHAKE_OK,
-                    latencyMs = latency,
-                    tlsVersion = it.session.protocol,
-                    negotiatedAlpn = it.applicationProtocol.takeIf { protocol -> protocol.isNotBlank() },
-                    peerCertSubject = peerCertSubject(it),
-                )
+            socket.tcpNoDelay = true
+            socket.connect(InetSocketAddress(ip, port), PROBE_CONNECT_TIMEOUT_MS)
+            socket.soTimeout = PROBE_HANDSHAKE_TIMEOUT_MS
+            // The peer host is the SNI (a hostname) when one is sent,
+            // the IP otherwise — the engine uses it for SNI and
+            // session lookup, the same way NetDoctor builds its engine.
+            val engine = trustAllContext().createSSLEngine(sni ?: ip, port)
+            engine.useClientMode = true
+            val params = engine.sslParameters
+            // SNI only for a hostname: an IP is not a valid SNI value.
+            if (sni != null && !Utils.isIpAddress(sni)) {
+                params.serverNames = listOf(SNIHostName(sni))
             }
+            if (alpn.isNotEmpty()) {
+                params.applicationProtocols = alpn.toTypedArray()
+            }
+            engine.sslParameters = params
+            driveHandshake(engine, socket)
+            val latency = SystemClock.elapsedRealtime() - start
+            TlsProbeResult(
+                variant = variant,
+                sni = sni,
+                alpn = alpn,
+                outcome = TlsOutcome.HANDSHAKE_OK,
+                latencyMs = latency,
+                tlsVersion = engine.session.protocol,
+                negotiatedAlpn = engine.applicationProtocol?.takeIf { protocol -> protocol.isNotBlank() },
+                peerCertSubject = peerCertSubject(engine.session),
+            )
         } catch (e: Exception) {
             try {
-                plain.close()
+                socket.close()
             } catch (_: Exception) {
             }
             TlsProbeResult(
@@ -164,9 +184,89 @@ object TlsProbe {
         }
     }
 
-    private fun peerCertSubject(socket: SSLSocket): String? {
+    /**
+     * Drives a TLS handshake by hand through [engine] over [socket],
+     * following NetDoctor's Probes.tls (no fragmentation here — that
+     * is a later stage). Throws on any handshake failure; the caller
+     * classifies the exception. A server that closes the connection
+     * without a ServerHello surfaces as an [EOFException], which the
+     * classifier maps to NETWORK — the same as the SSLSocket probe's
+     * socket-level close.
+     */
+    private fun driveHandshake(engine: SSLEngine, socket: Socket) {
+        val out = socket.getOutputStream()
+        val inp = socket.getInputStream()
+        val session = engine.session
+        var netOut = ByteBuffer.allocate(session.packetBufferSize)
+        var netIn = ByteBuffer.allocate(session.packetBufferSize * 2)
+        var appIn = ByteBuffer.allocate(session.applicationBufferSize + 64)
+        val empty = ByteBuffer.allocate(0)
+        val tmp = ByteArray(16384)
+        engine.beginHandshake()
+        var hs = engine.handshakeStatus
+        var guard = 0
+        while (hs != SSLEngineResult.HandshakeStatus.FINISHED &&
+            hs != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING) {
+            if (++guard > 500) throw SSLException("handshake loop")
+            when (hs) {
+                SSLEngineResult.HandshakeStatus.NEED_WRAP -> {
+                    netOut.clear()
+                    val r = engine.wrap(empty, netOut)
+                    if (r.status == SSLEngineResult.Status.BUFFER_OVERFLOW) {
+                        netOut = ByteBuffer.allocate(netOut.capacity() * 2)
+                        hs = engine.handshakeStatus
+                        continue
+                    }
+                    netOut.flip()
+                    val bytes = ByteArray(netOut.remaining())
+                    netOut.get(bytes)
+                    if (bytes.isNotEmpty()) {
+                        out.write(bytes)
+                        out.flush()
+                    }
+                    hs = r.handshakeStatus
+                    if (r.status == SSLEngineResult.Status.CLOSED) throw EOFException("engine closed")
+                }
+                SSLEngineResult.HandshakeStatus.NEED_TASK -> {
+                    while (true) {
+                        val task = engine.delegatedTask ?: break
+                        task.run()
+                    }
+                    hs = engine.handshakeStatus
+                }
+                else -> { // NEED_UNWRAP (and NEED_UNWRAP_AGAIN on newer runtimes)
+                    netIn.flip()
+                    val r = engine.unwrap(netIn, appIn)
+                    netIn.compact()
+                    when (r.status) {
+                        SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
+                            if (netIn.remaining() < 4096) {
+                                val bigger = ByteBuffer.allocate(netIn.capacity() * 2)
+                                netIn.flip()
+                                bigger.put(netIn)
+                                netIn = bigger
+                            }
+                            val n = inp.read(tmp)
+                            if (n < 0) throw EOFException("server closed the connection")
+                            netIn.put(tmp, 0, n)
+                        }
+                        SSLEngineResult.Status.BUFFER_OVERFLOW -> {
+                            appIn = ByteBuffer.allocate(appIn.capacity() * 2)
+                        }
+                        SSLEngineResult.Status.CLOSED -> throw EOFException("closed by server")
+                        else -> {}
+                    }
+                    hs = if (r.status == SSLEngineResult.Status.BUFFER_UNDERFLOW ||
+                        r.status == SSLEngineResult.Status.BUFFER_OVERFLOW) engine.handshakeStatus
+                    else r.handshakeStatus
+                }
+            }
+        }
+    }
+
+    private fun peerCertSubject(session: SSLSession): String? {
         return try {
-            val cert = socket.session.peerCertificates.firstOrNull() as? X509Certificate
+            val cert = session.peerCertificates.firstOrNull() as? X509Certificate
             cert?.subjectX500Principal?.name
         } catch (e: SSLPeerUnverifiedException) {
             null
