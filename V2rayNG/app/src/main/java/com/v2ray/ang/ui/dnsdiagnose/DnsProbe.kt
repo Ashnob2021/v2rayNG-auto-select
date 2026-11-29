@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /**
- * Probes one domain against twenty-nine resolvers in parallel:
+ * Probes one domain against thirty-one resolvers in parallel:
  * the phone's system UDP resolver, and DoH to 1.1.1.1, 1.0.0.1,
  * 1.0.0.2, 1.0.0.3, 8.8.8.8, 8.8.4.4, 9.9.9.9, 149.112.112.112,
  * 208.67.222.222, 208.67.220.220, 94.140.14.14, 94.140.15.15,
@@ -28,7 +28,8 @@ import kotlin.random.Random
  * 45.11.45.11 and 101.101.101.101, plus the hostname endpoints
  * cloudflare-dns.com, dns.google, mozilla.cloudflare-dns.com,
  * doh.opendns.com, dns.adguard-dns.com, dns.nextdns.io,
- * freedns.controld.com, doh.cleanbrowsing.org and doh.libredns.gr
+ * freedns.controld.com, doh.cleanbrowsing.org, doh.libredns.gr,
+ * doh.dns4all.eu and dns.quad9.net
  * (RFC 8484 GET).
  *
  * Several DoH endpoints from different operators are probed on
@@ -85,7 +86,9 @@ object DnsProbe {
         val dohControlD = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_CONTROLD_DOMAIN) }
         val dohCleanBrowsing = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_CLEANBROWSING) }
         val dohLibreDns = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_LIBREDNS) }
-        listOf(system.await(), doh1.await(), doh1b.await(), doh1c.await(), doh1d.await(), doh8.await(), doh8b.await(), doh9.await(), doh149.await(), doh208.await(), doh208b.await(), doh94.await(), doh94b.await(), doh94c.await(), doh76.await(), doh185.await(), doh194.await(), doh77.await(), doh45.await(), doh101.await(), dohCf.await(), dohGoogle.await(), dohMozilla.await(), dohOpenDns.await(), dohAdGuardDom.await(), dohNextDns.await(), dohControlD.await(), dohCleanBrowsing.await(), dohLibreDns.await())
+        val dohDns4All = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_DNS4ALL) }
+        val dohQuad9Domain = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_QUAD9_DOMAIN) }
+        listOf(system.await(), doh1.await(), doh1b.await(), doh1c.await(), doh1d.await(), doh8.await(), doh8b.await(), doh9.await(), doh149.await(), doh208.await(), doh208b.await(), doh94.await(), doh94b.await(), doh94c.await(), doh76.await(), doh185.await(), doh194.await(), doh77.await(), doh45.await(), doh101.await(), dohCf.await(), dohGoogle.await(), dohMozilla.await(), dohOpenDns.await(), dohAdGuardDom.await(), dohNextDns.await(), dohControlD.await(), dohCleanBrowsing.await(), dohLibreDns.await(), dohDns4All.await(), dohQuad9Domain.await())
     }
 
     private fun probeSystemDns(domain: String, context: Context): DnsProbeResult {

@@ -76,7 +76,16 @@ enum class DnsResolver(
     DOH_NEXTDNS("DoH dns.nextdns.io", "https://dns.nextdns.io/dns-query", listOf("45.90.28.0", "45.90.30.0")),
     DOH_CONTROLD_DOMAIN("DoH freedns.controld.com", "https://freedns.controld.com/p0", listOf("76.76.2.0", "76.76.10.0")),
     DOH_CLEANBROWSING("DoH doh.cleanbrowsing.org", "https://doh.cleanbrowsing.org/doh/security-filter/", listOf("185.228.168.9")),
-    DOH_LIBREDNS("DoH doh.libredns.gr", "https://doh.libredns.gr/dns-query", listOf("116.202.176.26"));
+    DOH_LIBREDNS("DoH doh.libredns.gr", "https://doh.libredns.gr/dns-query", listOf("116.202.176.26")),
+    // Two hostname endpoints wrongly excluded in 88fb3d86: plain curl
+    // got HTTP 505 from them, but that was the servers rejecting
+    // HTTP/1.1 DoH — over HTTP/2 (which OkHttp negotiates) both
+    // answer with a valid DNS response (re-tested 2026-11-29).
+    // doh.dns4all.eu is also the primary DoH in NetDoctor's own
+    // working fix, pinned there to 194.0.5.3. Probe-only, like the
+    // other hostname endpoints above.
+    DOH_DNS4ALL("DoH doh.dns4all.eu", "https://doh.dns4all.eu/dns-query", listOf("194.0.5.3")),
+    DOH_QUAD9_DOMAIN("DoH dns.quad9.net", "https://dns.quad9.net/dns-query", listOf("9.9.9.9", "149.112.112.112"));
 
     /** Hostname of the DoH endpoint, or "" for the system resolver. */
     val hostName: String
