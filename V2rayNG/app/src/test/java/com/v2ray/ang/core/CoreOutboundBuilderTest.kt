@@ -33,4 +33,27 @@ class CoreOutboundBuilderTest {
         assertFalse(CoreOutboundBuilder.shouldReplaceDomainWithResolvedIp(true, null))
         assertFalse(CoreOutboundBuilder.shouldReplaceDomainWithResolvedIp(false, null))
     }
+
+    @Test
+    fun `profile fragment applies to tls when global switch is off`() {
+        assertTrue(CoreOutboundBuilder.shouldApplyFragment(false, true, "tls", false))
+        assertTrue(CoreOutboundBuilder.shouldApplyFragment(false, true, "reality", false))
+    }
+
+    @Test
+    fun `no fragment when neither global nor profile flag is on`() {
+        assertFalse(CoreOutboundBuilder.shouldApplyFragment(false, false, "tls", false))
+    }
+
+    @Test
+    fun `global fragment still applies to every tls profile`() {
+        assertTrue(CoreOutboundBuilder.shouldApplyFragment(true, false, "tls", false))
+    }
+
+    @Test
+    fun `no fragment without tls or reality or on a dialer proxy`() {
+        assertFalse(CoreOutboundBuilder.shouldApplyFragment(true, true, "none", false))
+        assertFalse(CoreOutboundBuilder.shouldApplyFragment(true, true, null, false))
+        assertFalse(CoreOutboundBuilder.shouldApplyFragment(true, true, "tls", true))
+    }
 }

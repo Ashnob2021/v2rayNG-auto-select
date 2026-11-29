@@ -55,6 +55,7 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                     domain = domain,
                     flagOn = profile.directDohEnabled,
                     sniCaseMixed = profile.sniCaseMixed,
+                    fragmentEnabled = profile.fragmentEnabled,
                     isReality = tlsProbeMode(profile.security) == TlsProbeMode.REALITY,
                 )
             }
@@ -73,6 +74,8 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
             DnsDiagnoseAction.RevertFix -> revertFix()
             DnsDiagnoseAction.ApplySniFix -> applySniFix()
             DnsDiagnoseAction.RevertSniFix -> revertSniFix()
+            DnsDiagnoseAction.ApplyFragmentFix -> setFragmentFix(true)
+            DnsDiagnoseAction.RevertFragmentFix -> setFragmentFix(false)
             DnsDiagnoseAction.TestCore -> runCoreTest()
         }
     }
@@ -83,7 +86,7 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
         probeJob?.cancel()
         probeJob = viewModelScope.launch(Dispatchers.IO) {
             _uiState.update {
-                it.copy(probing = true, rows = emptyList(), verdict = null, tcp = null, tls = emptyList(), sniVerdict = null, sniFixOffered = false, tlsSkipped = null, ws = null, wsVerdict = null)
+                it.copy(probing = true, rows = emptyList(), verdict = null, tcp = null, tls = emptyList(), sniVerdict = null, sniFixOffered = false, fragmentFixOffered = false, tlsSkipped = null, ws = null, wsVerdict = null)
             }
             var results = DnsProbe.probeDomain(domain, app)
             var evaluation = evaluateVerdict(results)
@@ -112,6 +115,7 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                     ws = connection?.ws,
                     wsVerdict = connection?.wsVerdict,
                     sniFixOffered = shouldOfferSniFix(connection?.sniVerdict, caseSni, storedSni, isReality = _uiState.value.isReality),
+                    fragmentFixOffered = shouldOfferFragmentFix(connection?.sniVerdict),
                 )
             }
         }
@@ -186,6 +190,33 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                 runProbes()
             } catch (e: Exception) {
                 LogUtil.e("DnsDiagnose", "applySniFix failed: ${e.message}")
+                withContext(Dispatchers.Main) {
+                    toast(R.string.toast_failure)
+                }
+            }
+        }
+    }
+
+    /**
+     * Per-profile fragment fix: only this profile's ClientHello is
+     * fragmented (values from Settings → Fragment); the global switch is
+     * not touched. The phone-stack probe never fragments, so the probes
+     * are not re-run — they would show the same FILTERED verdict. The
+     * proof is connecting with the profile in the main app.
+     */
+    private fun setFragmentFix(enabled: Boolean) {
+        val profile = currentProfile ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val updated = profile.copy(fragmentEnabled = enabled)
+                MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
+                currentProfile = updated
+                withContext(Dispatchers.Main) {
+                    _uiState.update { it.copy(fragmentEnabled = enabled) }
+                    toast(if (enabled) R.string.fragment_fix_applied else R.string.dns_diagnose_reverted)
+                }
+            } catch (e: Exception) {
+                LogUtil.e("DnsDiagnose", "setFragmentFix($enabled) failed: ${e.message}")
                 withContext(Dispatchers.Main) {
                     toast(R.string.toast_failure)
                 }

@@ -535,4 +535,13 @@ class TlsProbeTest {
         assertEquals(TlsOutcome.NETWORK, classifyTlsException(EOFException("server closed the connection")))
         assertEquals(TlsOutcome.NETWORK, classifyTlsException(EOFException("closed by server")))
     }
+
+    @Test
+    fun `fragment fix is offered only for a filtered sni`() {
+        assertTrue(shouldOfferFragmentFix(SniVerdictKind.FILTERED))
+        SniVerdictKind.values().filter { it != SniVerdictKind.FILTERED }.forEach {
+            assertFalse(shouldOfferFragmentFix(it), "offered for $it")
+        }
+        assertFalse(shouldOfferFragmentFix(null))
+    }
 }

@@ -399,7 +399,7 @@ private fun ServerListItem(
                 // visible in the list without opening the diagnose
                 // screen. Decorative: the diagnose screen itself shows
                 // which fix is on and offers Revert.
-                if (row.profile.directDohEnabled || row.profile.sniCaseMixed) {
+                if (row.profile.directDohEnabled || row.profile.sniCaseMixed || row.profile.fragmentEnabled) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         Modifier

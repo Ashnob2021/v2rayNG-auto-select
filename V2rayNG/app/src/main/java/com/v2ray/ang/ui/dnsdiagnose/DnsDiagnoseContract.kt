@@ -22,6 +22,8 @@ data class DnsDiagnoseUiState(
     val tls: List<TlsProbeResult> = emptyList(),
     val sniVerdict: SniVerdictKind? = null,
     val sniFixOffered: Boolean = false,
+    val fragmentEnabled: Boolean = false,
+    val fragmentFixOffered: Boolean = false,
     // Whether the probe's TLS handshakes carried an ALPN (false
     // when the profile has none). The screen needs it to explain
     // an inconclusive SNI verdict honestly.
@@ -42,5 +44,7 @@ sealed interface DnsDiagnoseAction {
     data object RevertFix : DnsDiagnoseAction
     data object ApplySniFix : DnsDiagnoseAction
     data object RevertSniFix : DnsDiagnoseAction
+    data object ApplyFragmentFix : DnsDiagnoseAction
+    data object RevertFragmentFix : DnsDiagnoseAction
     data object TestCore : DnsDiagnoseAction
 }

@@ -254,6 +254,67 @@ private fun DnsDiagnoseContent(
         ConnectionSection(state = state)
     }
 
+    // Applied per-profile fragment: always visible while its flag is
+    // on, whatever the verdict says, so Revert is always reachable.
+    if (state.fragmentEnabled) {
+        Spacer(modifier = Modifier.height(16.dp))
+        ItemDivider()
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.fragment_fix_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = stringResource(R.string.fragment_fix_applied),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = stringResource(R.string.fragment_fix_applied_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { onAction(DnsDiagnoseAction.RevertFragmentFix) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = stringResource(R.string.dns_diagnose_revert))
+        }
+    }
+
+    // Fix: per-profile fragment, offered only when the real SNI is
+    // FILTERED (see shouldOfferFragmentFix). Only Apply lives here;
+    // the applied state and Revert are in the block above.
+    if (!state.probing && state.fragmentFixOffered && !state.fragmentEnabled) {
+        Spacer(modifier = Modifier.height(16.dp))
+        ItemDivider()
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.fragment_fix_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = stringResource(R.string.fragment_fix_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Button(
+            onClick = { onAction(DnsDiagnoseAction.ApplyFragmentFix) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = stringResource(R.string.fragment_fix_apply))
+        }
+        Text(
+            text = stringResource(R.string.dns_diagnose_revert_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
     // Fix: offered when the verdict proves the SNI is filtered
     // case-sensitively (CASE_SENSITIVE), and as a try when the probe
     // could not compare the two SNI forms but the stored SNI is

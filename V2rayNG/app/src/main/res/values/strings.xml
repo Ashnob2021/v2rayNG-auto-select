@@ -624,6 +624,11 @@
     <string name="conn_diagnose_ws_ok">WebSocket works — the server accepted the upgrade.</string>
     <string name="conn_diagnose_ws_reached">The server answered the upgrade request but refused it (HTTP %1$d). The path is open, so the transport is not blocked — the core test below decides whether the config connects.</string>
     <string name="conn_diagnose_ws_blocked">WebSocket is blocked — the upgrade did not reach the server.</string>
+    <string name="fragment_fix_title">Fix: fragment for this config</string>
+    <string name="fragment_fix_note">The real SNI is filtered: a harmless SNI reaches the same server, the real one does not. Fragment splits the TLS ClientHello so the filter cannot read the SNI in one piece. It applies to this config only; the global Settings → Fragment switch stays as it is, and the fragment values come from Settings → Fragment.</string>
+    <string name="fragment_fix_apply">Apply fragment to this config</string>
+    <string name="fragment_fix_applied">Fragment applied to this config</string>
+    <string name="fragment_fix_applied_note">Only this config fragments its TLS ClientHello. The probes here do not fragment, so they still show the SNI as filtered; connect with this config in the main screen to see whether it works.</string>
     <string name="sni_fix_title">Fix: mixed-case SNI</string>
     <string name="sni_fix_note">The SNI is filtered case-sensitively: the lowercase form is blocked, but the same SNI with different letter case reaches the server. The fix sends the SNI with mixed letter case, so the filter no longer matches it.</string>
     <string name="sni_fix_apply">Apply mixed-case SNI</string>

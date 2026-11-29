@@ -2,6 +2,7 @@ package com.v2ray.ang.dto.entities
 
 import com.v2ray.ang.util.JsonUtil
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -32,5 +33,25 @@ class ProfileItemCompatTest {
         assertEquals("https://208.67.222.222/dns-query", profile!!.directDohPreferred)
         val reparsed = JsonUtil.fromJson(JsonUtil.toJson(profile), ProfileItem::class.java)
         assertEquals("https://208.67.222.222/dns-query", reparsed!!.directDohPreferred)
+    }
+
+    @Test
+    fun `profile json without fragmentEnabled decodes to false`() {
+        val profile = JsonUtil.fromJson(
+            """{"configType":"TROJAN","server":"TLaw12.dandev.cc.cd","serverPort":"2080","sniCaseMixed":false}""",
+            ProfileItem::class.java
+        )
+        assertFalse(profile!!.fragmentEnabled)
+    }
+
+    @Test
+    fun `profile json with fragmentEnabled round trips`() {
+        val profile = JsonUtil.fromJson(
+            """{"configType":"TROJAN","fragmentEnabled":true}""",
+            ProfileItem::class.java
+        )
+        assertTrue(profile!!.fragmentEnabled)
+        val reparsed = JsonUtil.fromJson(JsonUtil.toJson(profile), ProfileItem::class.java)
+        assertTrue(reparsed!!.fragmentEnabled)
     }
 }

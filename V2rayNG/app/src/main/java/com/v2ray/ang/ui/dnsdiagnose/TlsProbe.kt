@@ -616,6 +616,16 @@ fun shouldOfferSniFix(
     return true
 }
 
+/** Whether the diagnose offers the per-profile fragment fix: only when
+ *  the real SNI is FILTERED (a harmless SNI reaches the same server,
+ *  the real one does not) and the case-change fix is not the answer.
+ *  CASE_SENSITIVE has the cheaper mixed-case fix; TLS_BLOCKED,
+ *  INCONCLUSIVE and NOT_BLOCKED do not show an SNI filter, so
+ *  fragment is not offered for them. */
+fun shouldOfferFragmentFix(verdict: SniVerdictKind?): Boolean {
+    return verdict == SniVerdictKind.FILTERED
+}
+
 /** A handshake that completed, or one that failed after a ServerHello
  *  arrived, proves the SNI reached the server. A timeout, reset or
  *  network failure before any ServerHello does not. */

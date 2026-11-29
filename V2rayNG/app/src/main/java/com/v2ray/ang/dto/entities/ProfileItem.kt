@@ -89,6 +89,13 @@ data class ProfileItem(
      *  the diagnose found the SNI is filtered case-sensitively. Only
      *  affects plain TLS; REALITY keeps the SNI as stored. */
     var sniCaseMixed: Boolean = false,
+
+    /** Fragments the TLS ClientHello for THIS profile only, when the
+     *  diagnose found the SNI is filtered. Independent of the global
+     *  Settings → Fragment switch, which applies to every profile; the
+     *  fragment values (packets, length, interval, max split) still come
+     *  from Settings → Fragment. */
+    var fragmentEnabled: Boolean = false,
 ) {
 
     companion object {

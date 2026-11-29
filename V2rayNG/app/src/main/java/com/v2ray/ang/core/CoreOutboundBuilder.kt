@@ -602,29 +602,33 @@ object CoreOutboundBuilder {
         }
 
         if (profileItem.finalMask.isNullOrEmpty()) {
-            updateOutboundFragment(streamSettings)
+            updateOutboundFragment(streamSettings, profileItem.fragmentEnabled)
         }
     }
 
     /**
      * Updates the outbound with fragment settings for traffic optimization.
      *
-     * Configures packet fragmentation for TLS and REALITY protocols if enabled.
+     * Configures packet fragmentation for TLS and REALITY protocols when the
+     * global Settings → Fragment switch is on, or when this profile has its
+     * own fragment flag (see [shouldApplyFragment]).
      *
      * @param streamSettings The streamSettings object to be modified
+     * @param profileFragmentEnabled The profile's own fragment flag
      * @return true if fragment configuration was successful, false otherwise
      */
-    private fun updateOutboundFragment(streamSettings: OutboundBean.StreamSettingsBean): Boolean {
+    private fun updateOutboundFragment(
+        streamSettings: OutboundBean.StreamSettingsBean,
+        profileFragmentEnabled: Boolean,
+    ): Boolean {
         try {
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, false) == false) {
-                return true
-            }
-            if (streamSettings.security != AppConfig.TLS
-                && streamSettings.security != AppConfig.REALITY
+            if (!shouldApplyFragment(
+                    globalEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, false),
+                    profileEnabled = profileFragmentEnabled,
+                    security = streamSettings.security,
+                    hasDialerProxy = streamSettings.sockopt?.dialerProxy.isNotNullEmpty(),
+                )
             ) {
-                return true
-            }
-            if (streamSettings.sockopt?.dialerProxy.isNotNullEmpty()) {
                 return true
             }
 
@@ -687,6 +691,22 @@ object CoreOutboundBuilder {
             return false
         }
         return true
+    }
+
+    /**
+     * Pure decision for [updateOutboundFragment]: fragment applies when the
+     * global switch OR the profile's own flag is on, only to TLS and
+     * REALITY, and never on top of a dialer proxy (a chained profile).
+     */
+    internal fun shouldApplyFragment(
+        globalEnabled: Boolean,
+        profileEnabled: Boolean,
+        security: String?,
+        hasDialerProxy: Boolean,
+    ): Boolean {
+        if (!globalEnabled && !profileEnabled) return false
+        if (security != AppConfig.TLS && security != AppConfig.REALITY) return false
+        return !hasDialerProxy
     }
 
     /**
