@@ -20,12 +20,16 @@ import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /**
- * Probes one domain against nineteen resolvers in parallel:
+ * Probes one domain against twenty-nine resolvers in parallel:
  * the phone's system UDP resolver, and DoH to 1.1.1.1, 1.0.0.1,
  * 1.0.0.2, 1.0.0.3, 8.8.8.8, 8.8.4.4, 9.9.9.9, 149.112.112.112,
  * 208.67.222.222, 208.67.220.220, 94.140.14.14, 94.140.15.15,
- * 94.140.14.15, 76.76.2.0, 185.222.222.222, 194.242.2.2, 77.88.8.8
- * and cloudflare-dns.com (RFC 8484 GET).
+ * 94.140.14.15, 76.76.2.0, 185.222.222.222, 194.242.2.2, 77.88.8.8,
+ * 45.11.45.11 and 101.101.101.101, plus the hostname endpoints
+ * cloudflare-dns.com, dns.google, mozilla.cloudflare-dns.com,
+ * doh.opendns.com, dns.adguard-dns.com, dns.nextdns.io,
+ * freedns.controld.com, doh.cleanbrowsing.org and doh.libredns.gr
+ * (RFC 8484 GET).
  *
  * Several DoH endpoints from different operators are probed on
  * purpose: on a filtered network any single DoH endpoint can be
@@ -70,8 +74,18 @@ object DnsProbe {
         val doh185 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_185_222_222_222, plainClient) }
         val doh194 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_194_242_2_2, plainClient) }
         val doh77 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_77_88_8_8, plainClient) }
+        val doh45 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_45_11_45_11, plainClient) }
+        val doh101 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_101_101_101_101, plainClient) }
         val dohCf = async(Dispatchers.IO) { probeDohCloudflare(asciiDomain) }
-        listOf(system.await(), doh1.await(), doh1b.await(), doh1c.await(), doh1d.await(), doh8.await(), doh8b.await(), doh9.await(), doh149.await(), doh208.await(), doh208b.await(), doh94.await(), doh94b.await(), doh94c.await(), doh76.await(), doh185.await(), doh194.await(), doh77.await(), dohCf.await())
+        val dohGoogle = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_DNS_GOOGLE) }
+        val dohMozilla = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_MOZILLA_CF) }
+        val dohOpenDns = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_OPENDNS) }
+        val dohAdGuardDom = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_ADGUARD_DOMAIN) }
+        val dohNextDns = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_NEXTDNS) }
+        val dohControlD = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_CONTROLD_DOMAIN) }
+        val dohCleanBrowsing = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_CLEANBROWSING) }
+        val dohLibreDns = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_LIBREDNS) }
+        listOf(system.await(), doh1.await(), doh1b.await(), doh1c.await(), doh1d.await(), doh8.await(), doh8b.await(), doh9.await(), doh149.await(), doh208.await(), doh208b.await(), doh94.await(), doh94b.await(), doh94c.await(), doh76.await(), doh185.await(), doh194.await(), doh77.await(), doh45.await(), doh101.await(), dohCf.await(), dohGoogle.await(), dohMozilla.await(), dohOpenDns.await(), dohAdGuardDom.await(), dohNextDns.await(), dohControlD.await(), dohCleanBrowsing.await(), dohLibreDns.await())
     }
 
     private fun probeSystemDns(domain: String, context: Context): DnsProbeResult {
@@ -170,6 +184,30 @@ object DnsProbe {
         }
         val client = plainClient.newBuilder().dns(bootstrapDns).build()
         return probeDoh(domain, DnsResolver.DOH_CLOUDFLARE, client)
+    }
+
+    /**
+     * A hostname DoH endpoint pinned to its hardcoded bootstrap IPs
+     * (NetDoctor's mechanism): the hostname is never asked of the
+     * system resolver, so a poisoned system DNS cannot redirect the
+     * probe, and the connection goes to an IP the filter may not have
+     * blocklisted. The TLS handshake carries the hostname as SNI.
+     */
+    private fun probeDohBootstrap(domain: String, resolver: DnsResolver): DnsProbeResult {
+        val host = resolver.hostName
+        val bootstrapIps = resolver.bootstrapIps
+        if (host.isEmpty() || bootstrapIps.isEmpty()) {
+            return DnsProbeResult(resolver, null, null, ProbeError.NETWORK)
+        }
+        val bootstrapDns = Dns { hostname ->
+            if (hostname.equals(host, ignoreCase = true)) {
+                bootstrapIps.map { InetAddress.getByName(it) }
+            } else {
+                Dns.SYSTEM.lookup(hostname)
+            }
+        }
+        val client = plainClient.newBuilder().dns(bootstrapDns).build()
+        return probeDoh(domain, resolver, client)
     }
 
     private fun systemResolvers(context: Context): List<InetAddress> {

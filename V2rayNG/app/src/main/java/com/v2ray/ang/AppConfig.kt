@@ -177,6 +177,10 @@ object AppConfig {
         "https://185.222.222.222/dns-query",
         "https://194.242.2.2/dns-query",
         "https://77.88.8.8/dns-query",
+        // Two more IP-based endpoints from NetDoctor (verified
+        // answering, 2026-11-29).
+        "https://45.11.45.11/dns-query",
+        "https://101.101.101.101/dns-query",
     )
 
     /** Orders the direct-DoH endpoints for the generated config: the

@@ -24,6 +24,13 @@ enum class DnsResolver(
     val displayName: String,
     /** DoH endpoint, or null for the system UDP resolver. */
     val dohUrl: String?,
+    /**
+     * Hardcoded bootstrap IPs for a hostname endpoint: the probe pins
+     * the hostname to these IPs (an OkHttp [Dns] override) instead of
+     * asking the system resolver, which may be the poisoned one under
+     * test. Empty for IP-based endpoints, whose URL needs no lookup.
+     */
+    val bootstrapIps: List<String> = emptyList(),
 ) {
     SYSTEM("System DNS", null),
     DOH_1_1_1_1("DoH 1.1.1.1", "https://1.1.1.1/dns-query"),
@@ -50,7 +57,30 @@ enum class DnsResolver(
     DOH_185_222_222_222("DoH 185.222.222.222", "https://185.222.222.222/dns-query"),
     DOH_194_242_2_2("DoH 194.242.2.2", "https://194.242.2.2/dns-query"),
     DOH_77_88_8_8("DoH 77.88.8.8", "https://77.88.8.8/dns-query"),
+    // Two more IP-based endpoints from NetDoctor (HarkTop): a network
+    // that blocks a provider's main IP may still let a smaller
+    // operator's address through (verified answering, 2026-11-29).
+    DOH_45_11_45_11("DoH 45.11.45.11", "https://45.11.45.11/dns-query"),
+    DOH_101_101_101_101("DoH 101.101.101.101", "https://101.101.101.101/dns-query"),
     DOH_CLOUDFLARE("DoH cloudflare-dns.com", "https://cloudflare-dns.com/dns-query"),
+    // Hostname endpoints from NetDoctor, with hardcoded bootstrap IPs:
+    // the TLS handshake carries the hostname as SNI and connects to a
+    // bootstrap IP the filter may not have blocklisted, unlike the
+    // well-known DoH IPs. Probe-only — the direct-DoH fix is IP-based,
+    // so these cannot be ordered into it (see preferredDohAddress).
+    // Verified answering from outside Iran, 2026-11-29.
+    DOH_DNS_GOOGLE("DoH dns.google", "https://dns.google/dns-query", listOf("8.8.8.8", "8.8.4.4")),
+    DOH_MOZILLA_CF("DoH mozilla.cloudflare-dns.com", "https://mozilla.cloudflare-dns.com/dns-query", listOf("104.16.248.249", "104.16.249.249")),
+    DOH_OPENDNS("DoH doh.opendns.com", "https://doh.opendns.com/dns-query", listOf("146.112.41.2")),
+    DOH_ADGUARD_DOMAIN("DoH dns.adguard-dns.com", "https://dns.adguard-dns.com/dns-query", listOf("94.140.14.14", "94.140.15.15")),
+    DOH_NEXTDNS("DoH dns.nextdns.io", "https://dns.nextdns.io/dns-query", listOf("45.90.28.0", "45.90.30.0")),
+    DOH_CONTROLD_DOMAIN("DoH freedns.controld.com", "https://freedns.controld.com/p0", listOf("76.76.2.0", "76.76.10.0")),
+    DOH_CLEANBROWSING("DoH doh.cleanbrowsing.org", "https://doh.cleanbrowsing.org/doh/security-filter/", listOf("185.228.168.9")),
+    DOH_LIBREDNS("DoH doh.libredns.gr", "https://doh.libredns.gr/dns-query", listOf("116.202.176.26"));
+
+    /** Hostname of the DoH endpoint, or "" for the system resolver. */
+    val hostName: String
+        get() = dohUrl?.substringAfter("://")?.substringBefore('/')?.substringBefore(':') ?: ""
 }
 
 enum class ProbeError {
