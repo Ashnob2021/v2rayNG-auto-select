@@ -870,29 +870,56 @@ object CoreConfigManager {
         directDohPreferred: List<String> = emptyList(),
     ) {
         val servers = ArrayList<Any>()
-        if (directDohDomains.isNotEmpty()) {
-            // Direct DoH for flagged profiles: first in the list, so they
-            // are consulted before the catch-all remote entries below.
-            // One entry per endpoint, all with the same tag. The endpoints
-            // the diagnose found answering on this network go first
-            // (directDohPreferred): the core tries them serially and each
-            // failure costs up to ~5 s, so the answering endpoint must not
-            // sit behind dead ones — that is what made the fix fail on a
-            // network where only 208.67.222.222 answered.
-            AppConfig.orderedDirectDohAddresses(directDohPreferred).forEach { address ->
-                servers.add(
-                    V2rayConfig.DnsBean.ServersBean(
-                        address = address,
-                        domains = directDohDomains.map { "full:$it" },
-                        tag = AppConfig.TAG_DIRECT_DOH
-                    )
+        // Direct DoH for flagged profiles, first in the list, so they
+        // are consulted before the catch-all remote entries below.
+        // The endpoints the diagnose found answering on this network go
+        // first (directDohPreferred): the core tries them serially and
+        // each failure costs up to ~5 s, so the answering endpoint must
+        // not sit behind dead ones — that is what made the fix fail on
+        // a network where only 208.67.222.222 answered.
+        val directDohPlan = if (directDohDomains.isNotEmpty()) {
+            planDirectDohServers(AppConfig.orderedDirectDohAddresses(directDohPreferred))
+        } else {
+            null
+        }
+        directDohPlan?.dedicated?.let { address ->
+            servers.add(
+                V2rayConfig.DnsBean.ServersBean(
+                    address = address,
+                    domains = directDohDomains.map { "full:$it" },
+                    skipFallback = true,
+                    tag = AppConfig.TAG_DIRECT_DOH
                 )
-            }
+            )
+        }
+        directDohPlan?.chain?.forEach { address ->
+            servers.add(
+                V2rayConfig.DnsBean.ServersBean(
+                    address = address,
+                    domains = directDohDomains.map { "full:$it" },
+                    tag = AppConfig.TAG_DIRECT_DOH
+                )
+            )
         }
         val remoteDns = SettingsManager.getRemoteDnsServers()
         val domesticDns = SettingsManager.getDomesticDnsServers()
 
         val hosts = buildDnsHostsFromRoutingRules(configContext)
+        // Pin a hostname DoH endpoint to its bootstrap IPs (NetDoctor's
+        // dns.hosts pin): the core resolves the DoH hostname from this
+        // static entry instead of asking the system resolver, which may
+        // be the poisoned one. Only the dedicated (first) endpoint can
+        // be a hostname; the chain is IP-based. This pin is for the DOH
+        // HOSTNAME, never for a server domain — a direct-DoH server
+        // domain still resolves through the core DNS (USE_CORE_DNS).
+        // An existing pin wins (dns.google and dns.quad9.net already
+        // have hardcoded pins with the same IPv4 addresses plus IPv6);
+        // the others get the probe's IPv4 bootstraps.
+        directDohPlan?.hostnamePin?.let { (host, bootstrapIps) ->
+            if (host !in hosts) {
+                hosts[host] = bootstrapIps
+            }
+        }
         val cnDomesticDnsTags = buildDnsCnModeFromRoutingRules(configContext, servers, domesticDns)
         val domesticDnsTags = buildDnsFromRoutingRules(
             configContext = configContext,
@@ -921,16 +948,31 @@ object CoreConfigManager {
             )
         }
         if (directDohDomains.isNotEmpty()) {
-            // The tagged direct-DoH entry must go direct, not through the
-            // proxy: the default rule routes dns-module traffic to the proxy,
-            // which would be circular for the first dial.
-            v2rayConfig.routing.rules.add(
-                V2rayConfig.RoutingBean.RulesBean(
-                    outboundTag = AppConfig.TAG_DIRECT,
-                    inboundTag = arrayListOf(AppConfig.TAG_DIRECT_DOH),
-                    domain = null
+            // The tagged direct-DoH queries go through the proxy, like
+            // NetDoctor's remote-dns rule: the DoH HTTPS request is
+            // itself tunnelled, so the filter only sees the proxy
+            // connection. This is not circular for the first dial: an
+            // IP-based DoH endpoint needs no lookup to reach, and a
+            // hostname endpoint is pinned in dns.hosts above, so the
+            // proxy can dial the DoH server without asking DNS.
+            val directDohProxyBalancerTag = policyGroupBalancerTags[AppConfig.TAG_PROXY]
+            if (directDohProxyBalancerTag != null) {
+                v2rayConfig.routing.rules.add(
+                    V2rayConfig.RoutingBean.RulesBean(
+                        balancerTag = directDohProxyBalancerTag,
+                        inboundTag = arrayListOf(AppConfig.TAG_DIRECT_DOH),
+                        domain = null
+                    )
                 )
-            )
+            } else {
+                v2rayConfig.routing.rules.add(
+                    V2rayConfig.RoutingBean.RulesBean(
+                        outboundTag = AppConfig.TAG_PROXY,
+                        inboundTag = arrayListOf(AppConfig.TAG_DIRECT_DOH),
+                        domain = null
+                    )
+                )
+            }
         }
 
         val dnsProxyBalancerTag = policyGroupBalancerTags[AppConfig.TAG_PROXY]
@@ -1115,7 +1157,8 @@ object CoreConfigManager {
      * flagged profile in resolved order, deduplicated. The generated
      * config writes them first (see AppConfig.orderedDirectDohAddresses).
      * A profile whose diagnose found no answering endpoint contributes
-     * nothing; an endpoint outside DIRECT_DOH_ADDRESSES is dropped.
+     * nothing; an endpoint the fix cannot use (no bootstrap pin for a
+     * hostname one) is dropped.
      */
     private fun collectDirectDohPreferred(configContext: CoreConfigContext): List<String> {
         val preferred = mutableListOf<String>()
@@ -1125,7 +1168,7 @@ object CoreConfigManager {
         for (profile in profiles) {
             if (!profile.directDohEnabled) continue
             val endpoint = profile.directDohPreferred?.trim().orEmpty()
-            if (endpoint.isNotEmpty() && endpoint in AppConfig.DIRECT_DOH_ADDRESSES && endpoint !in preferred) {
+            if (endpoint.isNotEmpty() && AppConfig.isDirectDohAddress(endpoint) && endpoint !in preferred) {
                 preferred.add(endpoint)
             }
         }
@@ -1172,11 +1215,50 @@ object CoreConfigManager {
         return OutboundDomainResolution.PRE_RESOLVE_TO_HOSTS
     }
 
+    /**
+     * Pure plan for the direct-DoH DNS servers of the flagged domains.
+     *
+     * The first (preferred) endpoint is the dedicated entry for the
+     * domains: it carries skipFallback, so the domain resolves via
+     * that DoH and no other DNS is consulted for it. The remaining
+     * endpoints are the fallback chain for the same domains. When the
+     * dedicated endpoint is a hostname, its bootstrap IPs are the
+     * hosts pin for that hostname, so the core can reach the DoH
+     * server without asking the system resolver; an IP-based dedicated
+     * endpoint needs no pin.
+     */
+    internal data class DirectDohPlan(
+        val dedicated: String?,
+        val chain: List<String>,
+        val hostnamePin: Pair<String, List<String>>?,
+    )
+
+    internal fun planDirectDohServers(ordered: List<String>): DirectDohPlan {
+        val dedicated = ordered.firstOrNull()
+        val host = dedicated?.let { AppConfig.dohUrlHostname(it) }.orEmpty()
+        val bootstrap = AppConfig.DIRECT_DOH_HOSTNAME_BOOTSTRAPS[host]
+        return DirectDohPlan(
+            dedicated = dedicated,
+            chain = ordered.drop(1),
+            hostnamePin = if (!bootstrap.isNullOrEmpty()) host to bootstrap else null,
+        )
+    }
+
+    /**
+     * The proxy sockopt for a domain resolved through the core DNS:
+     * `domainStrategy = "UseIP"` so the core consults its DNS entry,
+     * and NetDoctor's happyEyeballs (tryDelayMs 250, interleave 2,
+     * maxConcurrentTry 4). [preferIpv6] is the user's setting, except
+     * for a direct-DoH domain, which passes false: the filtered
+     * network is IPv4-first and IPv6 there is unreliable.
+     */
     private fun applyUseIpSockopt(item: V2rayConfig.OutboundBean, preferIpv6: Boolean) {
         item.ensureSockopt().domainStrategy = "UseIP"
         item.ensureSockopt().happyEyeballs = V2rayConfig.OutboundBean.StreamSettingsBean.HappyEyeballsBean(
+            tryDelayMs = 250,
             prioritizeIPv6 = preferIpv6,
-            interleave = 2
+            interleave = 2,
+            maxConcurrentTry = 4
         )
     }
 
@@ -1197,6 +1279,7 @@ object CoreConfigManager {
         val dns = v2rayConfig.dns ?: return
         val newHosts = dns.hosts?.toMutableMap() ?: mutableMapOf()
         val preferIpv6 = MmkvManager.decodeSettingsBool(AppConfig.PREF_PREFER_IPV6) == true
+        var directDialNeeded = false
 
         for (item in proxyOutboundList) {
             val domain = item.getServerAddress()
@@ -1205,12 +1288,24 @@ object CoreConfigManager {
             }
 
             when (planOutboundDomainResolution(domain, directDohDomains, resolveMethod, newHosts.containsKey(domain))) {
-                OutboundDomainResolution.USE_CORE_DNS,
-                OutboundDomainResolution.USE_EXISTING_HOSTS -> {
+                OutboundDomainResolution.USE_CORE_DNS -> {
                     // A direct-DoH domain is resolved through the core DNS
                     // instead: pre-resolving it here would write the system
                     // resolver's (possibly poisoned) answer into dns.hosts,
-                    // which shadows the direct-DoH entry.
+                    // which shadows the direct-DoH entry. It dials through
+                    // the direct-dial freedom outbound (NetDoctor's
+                    // dialerProxy), unless it already has a dialer proxy
+                    // (a chained profile) — that one is left alone.
+                    applyUseIpSockopt(item, preferIpv6 = false)
+                    if (item.streamSettings?.sockopt?.dialerProxy.isNullOrEmpty()) {
+                        item.ensureSockopt().dialerProxy = AppConfig.TAG_DIRECT_DIAL
+                        directDialNeeded = true
+                    }
+                    continue
+                }
+
+                OutboundDomainResolution.USE_EXISTING_HOSTS -> {
+                    // Method "1" with an existing hosts entry: UseIP, no new write.
                     applyUseIpSockopt(item, preferIpv6)
                     continue
                 }
@@ -1233,9 +1328,33 @@ object CoreConfigManager {
             }
         }
 
+        if (directDialNeeded) {
+            ensureDirectDialOutbound(v2rayConfig)
+        }
+
         if (resolveMethod == "1") {
             dns.hosts = newHosts
         }
+    }
+
+    /**
+     * The freedom outbound a direct-DoH proxy dials through
+     * (NetDoctor's direct-dial): a plain direct dial, IPv4-first.
+     * Added once, only when a direct-DoH proxy actually uses it.
+     */
+    private fun ensureDirectDialOutbound(v2rayConfig: V2rayConfig) {
+        if (v2rayConfig.outbounds.any { it.tag == AppConfig.TAG_DIRECT_DIAL }) return
+        v2rayConfig.outbounds.add(
+            V2rayConfig.OutboundBean(
+                tag = AppConfig.TAG_DIRECT_DIAL,
+                protocol = "freedom",
+                streamSettings = V2rayConfig.OutboundBean.StreamSettingsBean(
+                    sockopt = V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean(
+                        domainStrategy = "UseIPv4"
+                    )
+                )
+            )
+        )
     }
 
     /**
