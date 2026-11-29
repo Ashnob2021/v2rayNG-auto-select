@@ -38,6 +38,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // A committed debug keystore, so every CI debug build is signed
+    // with the same key and installs as an update over the previous
+    // debug build instead of failing with "App not installed". The
+    // runner's default debug keystore is generated fresh on each
+    // runner, so without this every CI build has a different
+    // signature. This is a debug-only key with the well-known
+    // default credentials (android / androiddebugkey / android); it
+    // must never be used for a release build.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("../debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+            storeType = "PKCS12"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
