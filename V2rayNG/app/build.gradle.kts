@@ -148,17 +148,11 @@ android {
 
     androidResources {
         generateLocaleConfig = true
+        // Only English and Persian: the other upstream translations
+        // are not needed in this fork.
         localeFilters += listOf(
             "en",
-            "zh-rCN",
-            "zh-rTW",
-            "vi",
-            "ru",
-            "fa",
-            "ar",
-            "az",
-            "bn",
-            "bqi-rIR"
+            "fa"
         )
     }
 
