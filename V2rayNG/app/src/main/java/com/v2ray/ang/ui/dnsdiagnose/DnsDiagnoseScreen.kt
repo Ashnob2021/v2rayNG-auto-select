@@ -23,6 +23,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
+import com.v2ray.ang.core.FragmentRecipes
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import com.v2ray.ang.ui.compose.AppTopBar
 import com.v2ray.ang.ui.compose.ItemDivider
 
@@ -271,7 +276,9 @@ private fun DnsDiagnoseContent(
             color = MaterialTheme.colorScheme.primary,
         )
         Text(
-            text = if (state.fragmentLength != null && state.fragmentInterval != null) {
+            text = if (state.fragmentRecipe != null) {
+                stringResource(R.string.fragment_values_recipe, fragmentRecipeName(state.fragmentRecipe))
+            } else if (state.fragmentLength != null && state.fragmentInterval != null) {
                 stringResource(R.string.fragment_values_in_use, state.fragmentLength, state.fragmentInterval)
             } else {
                 stringResource(R.string.fragment_values_settings)
@@ -309,7 +316,12 @@ private fun DnsDiagnoseContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        FragmentTrials(trials = state.fragmentTrials, best = state.fragmentBest)
+        FragmentTrials(
+            trials = state.fragmentTrials,
+            best = state.fragmentBest,
+            selected = presetToApply(state.fragmentTrials, state.fragmentSelected, state.fragmentBest),
+            onSelect = { preset -> onAction(DnsDiagnoseAction.SelectFragmentTrial(preset)) },
+        )
         Spacer(modifier = Modifier.height(8.dp))
         Button(
             onClick = { onAction(DnsDiagnoseAction.ApplyFragmentFix) },
@@ -747,9 +759,16 @@ private fun tlsVariantText(result: TlsProbeResult): String {
 }
 
 /** The fragment trials of this run, one line each, the suggested one
- *  marked; or a line saying none completed (Apply then uses Settings). */
+ *  marked. A trial whose handshake completed can be picked (radio);
+ *  Apply stores the picked one. Or a line saying none completed (Apply
+ *  then uses Settings). */
 @Composable
-private fun FragmentTrials(trials: List<FragmentTrialResult>, best: FragmentPreset?) {
+private fun FragmentTrials(
+    trials: List<FragmentTrialResult>,
+    best: FragmentPreset?,
+    selected: FragmentPreset?,
+    onSelect: (FragmentPreset) -> Unit,
+) {
     if (trials.isEmpty()) return
     Spacer(modifier = Modifier.height(8.dp))
     Text(
@@ -758,23 +777,50 @@ private fun FragmentTrials(trials: List<FragmentTrialResult>, best: FragmentPres
         fontWeight = FontWeight.Bold,
     )
     trials.forEach { trial ->
-        val label = stringResource(R.string.fragment_trial_values, trial.preset.length, trial.preset.interval)
+        val label = trial.preset.recipeId?.let { fragmentRecipeName(it) }
+            ?: stringResource(R.string.fragment_trial_values, trial.preset.length, trial.preset.interval)
         val outcome = tlsOutcomeText(trial.outcome)
         val latency = trial.latencyMs?.let { stringResource(R.string.server_test_delay_value, it.toInt()) }
         val line = listOfNotNull(label, outcome, latency).joinToString(" · ")
         val isBest = trial.preset == best
-        Text(
-            text = if (isBest) stringResource(R.string.fragment_trial_best, line) else line,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (isBest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (isBest) FontWeight.Bold else FontWeight.Normal,
-        )
+        val selectable = isSelectableTrial(trial)
+        val isSelected = selectable && trial.preset == selected
+        val rowModifier = if (selectable) {
+            Modifier
+                .fillMaxWidth()
+                .selectable(selected = isSelected, onClick = { onSelect(trial.preset) }, role = Role.RadioButton)
+        } else {
+            Modifier.fillMaxWidth()
+        }
+        Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
+            if (selectable) {
+                // The row is the click target; the radio only shows the state.
+                RadioButton(selected = isSelected, onClick = null)
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Text(
+                text = if (isBest) stringResource(R.string.fragment_trial_best, line) else line,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isBest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (isBest) FontWeight.Bold else FontWeight.Normal,
+            )
+        }
     }
     Text(
         text = stringResource(if (best == null) R.string.fragment_trials_none else R.string.fragment_trials_limit),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/** Display name of a layered fragment recipe id. */
+@Composable
+private fun fragmentRecipeName(id: String): String {
+    return when (id) {
+        FragmentRecipes.FRAG_A.id -> stringResource(R.string.fragment_recipe_frag_a)
+        FragmentRecipes.FRAG_A_REORDERED.id -> stringResource(R.string.fragment_recipe_frag_a_reordered)
+        else -> id
+    }
 }
 
 @Composable

@@ -602,7 +602,7 @@ object CoreOutboundBuilder {
         }
 
         if (profileItem.finalMask.isNullOrEmpty()) {
-            updateOutboundFragment(streamSettings, profileItem.fragmentEnabled, profileItem.fragmentLength, profileItem.fragmentInterval)
+            updateOutboundFragment(streamSettings, profileItem.fragmentEnabled, profileItem.fragmentLength, profileItem.fragmentInterval, profileItem.fragmentRecipe)
         }
     }
 
@@ -617,6 +617,7 @@ object CoreOutboundBuilder {
      * @param profileFragmentEnabled The profile's own fragment flag
      * @param profileFragmentLength The profile's own fragment length, or null for Settings
      * @param profileFragmentInterval The profile's own fragment interval, or null for Settings
+     * @param profileFragmentRecipe The profile's layered fragment recipe id, or null
      * @return true if fragment configuration was successful, false otherwise
      */
     private fun updateOutboundFragment(
@@ -624,6 +625,7 @@ object CoreOutboundBuilder {
         profileFragmentEnabled: Boolean,
         profileFragmentLength: String? = null,
         profileFragmentInterval: String? = null,
+        profileFragmentRecipe: String? = null,
     ): Boolean {
         try {
             if (!shouldApplyFragment(
@@ -633,6 +635,22 @@ object CoreOutboundBuilder {
                     hasDialerProxy = streamSettings.sockopt?.dialerProxy.isNotNullEmpty(),
                 )
             ) {
+                return true
+            }
+
+            // A layered recipe the diagnose picked for this profile
+            // replaces the single Settings → Fragment mask (and its
+            // noise): the outbound carries exactly the recipe's layers.
+            val recipe = if (profileFragmentEnabled) FragmentRecipes.byId(profileFragmentRecipe) else null
+            if (recipe != null) {
+                val finalMaskObj = streamSettings.finalmask?.let { existingFinalMask ->
+                    JsonUtil.parseString(JsonUtil.toJson(existingFinalMask))
+                } ?: JsonObject()
+                val current = finalMaskObj.get("tcp")
+                if (current == null || !current.isJsonArray || current.asJsonArray.size() == 0) {
+                    finalMaskObj.add("tcp", FragmentRecipes.tcpMasksJson(recipe))
+                }
+                streamSettings.finalmask = finalMaskObj
                 return true
             }
 

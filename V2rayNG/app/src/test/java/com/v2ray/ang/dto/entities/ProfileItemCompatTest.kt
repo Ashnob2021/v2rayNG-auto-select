@@ -44,6 +44,17 @@ class ProfileItemCompatTest {
         assertFalse(profile!!.fragmentEnabled)
         assertNull(profile.fragmentLength)
         assertNull(profile.fragmentInterval)
+        assertNull(profile.fragmentRecipe)
+    }
+
+    @Test
+    fun `profile fragment recipe round trips`() {
+        val profile = JsonUtil.fromJson(
+            """{"configType":"TROJAN","fragmentEnabled":true,"fragmentRecipe":"frag-a-reordered"}""",
+            ProfileItem::class.java
+        )
+        val reparsed = JsonUtil.fromJson(JsonUtil.toJson(profile), ProfileItem::class.java)
+        assertEquals("frag-a-reordered", reparsed!!.fragmentRecipe)
     }
 
     @Test

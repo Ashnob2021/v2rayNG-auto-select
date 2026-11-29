@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.dnsdiagnose
 
+import com.v2ray.ang.core.FragmentRecipes
+
 /**
  * Fragment trials for a FILTERED SNI: the TLS probe sends the real-SNI
  * ClientHello in pieces, once per preset, and the fastest preset whose
@@ -12,14 +14,20 @@ package com.v2ray.ang.ui.dnsdiagnose
  * the proof.
  */
 
-/** One fragment setting to try: length and interval as Xray ranges ("a-b"). */
-data class FragmentPreset(val length: String, val interval: String)
+/** One fragment setting to try: length and interval as Xray ranges
+ *  ("a-b"), or, with [recipeId], a layered recipe
+ *  ([com.v2ray.ang.core.FragmentRecipes]) whose length and interval
+ *  are empty. */
+data class FragmentPreset(val length: String, val interval: String, val recipeId: String? = null)
 
-/** The three presets tried, from small pieces to large ones. */
+/** The presets tried: three single masks from small pieces to large
+ *  ones, then the layered FragA recipes as written and reordered. */
 val FRAGMENT_PRESETS = listOf(
     FragmentPreset(length = "10-20", interval = "10-20"),
     FragmentPreset(length = "50-100", interval = "10-20"),
     FragmentPreset(length = "100-200", interval = "10-20"),
+    FragmentPreset(length = "", interval = "", recipeId = FragmentRecipes.FRAG_A.id),
+    FragmentPreset(length = "", interval = "", recipeId = FragmentRecipes.FRAG_A_REORDERED.id),
 )
 
 /**
@@ -95,6 +103,16 @@ private fun cut(bytes: ByteArray, length: IntRange, limit: Int, pick: (IntRange)
         offset += size
     }
     return pieces
+}
+
+/** Whether [trial] can be applied: only a completed handshake. */
+fun isSelectableTrial(trial: FragmentTrialResult): Boolean = trial.outcome == TlsOutcome.HANDSHAKE_OK
+
+/** The preset Apply stores: the user's pick when it is still one of
+ *  the selectable trials, otherwise the suggested one. */
+fun presetToApply(trials: List<FragmentTrialResult>, selected: FragmentPreset?, best: FragmentPreset?): FragmentPreset? {
+    if (selected != null && trials.any { it.preset == selected && isSelectableTrial(it) }) return selected
+    return best
 }
 
 /** The preset to suggest: the fastest whose handshake completed; null when none did. */

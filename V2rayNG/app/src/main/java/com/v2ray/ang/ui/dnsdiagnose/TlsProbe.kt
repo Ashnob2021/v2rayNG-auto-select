@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.v2ray.ang.core.FragmentRecipes
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.util.alterSniCase
 import java.io.BufferedReader
@@ -200,7 +201,8 @@ object TlsProbe {
     /**
      * Drives a TLS handshake by hand through [engine] over [socket],
      * following NetDoctor's Probes.tls. With [fragment], the first
-     * flight (the ClientHello) is written in pieces for a fragment trial. Throws on any handshake failure; the caller
+     * flight (the ClientHello) is written in pieces for a fragment
+     * trial. Throws on any handshake failure; the caller
      * classifies the exception. A server that closes the connection
      * without a ServerHello surfaces as an [EOFException], which the
      * classifier maps to NETWORK — the same as the SSLSocket probe's
@@ -294,6 +296,20 @@ object TlsProbe {
         preset: FragmentPreset,
         config: FragmentProbeConfig,
     ) {
+        val recipe = FragmentRecipes.byId(preset.recipeId)
+        if (recipe != null) {
+            // A layered recipe: the writes and pauses its layers would
+            // send, the same way the outbound's finalmask does.
+            val writes = FragmentRecipes.plan(bytes, recipe) { range -> Random.nextInt(range.first, range.last + 1) }
+            writes.forEachIndexed { index, write ->
+                out.write(write.bytes)
+                out.flush()
+                if (index < writes.lastIndex && write.delayAfterMs > 0) {
+                    Thread.sleep(write.delayAfterMs.toLong())
+                }
+            }
+            return
+        }
         val length = parseFragmentRange(preset.length) ?: 50..100
         val interval = parseFragmentRange(preset.interval) ?: 10..20
         val maxSplit = parseFragmentRange(config.maxSplit)?.let { Random.nextInt(it.first, it.last + 1) } ?: 10
