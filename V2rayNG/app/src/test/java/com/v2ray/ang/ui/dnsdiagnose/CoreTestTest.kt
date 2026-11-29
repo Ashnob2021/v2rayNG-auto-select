@@ -167,4 +167,55 @@ class CoreTestTest {
         assertEquals(config, pinProbeIpInConfig(config, "Nlp.dandev.de5.net", "91.198.77.180"))
         assertEquals("", pinProbeIpInConfig("", "Nlp.dandev.de5.net", "91.198.77.180"))
     }
+
+    @Test
+    fun `pin adds the doh server first as a catch-all string`() {
+        val config = """{"log":{"loglevel":"warning"},"outbounds":[]}"""
+        val pinned = pinProbeIpInConfig(
+            config, "Nlp.dandev.de5.net", "91.198.77.180", "https://9.9.9.9/dns-query"
+        )
+        val root = JsonParser.parseString(pinned).asJsonObject
+        val dns = root.get("dns").asJsonObject
+        val servers = dns.get("servers").asJsonArray
+        assertEquals(1, servers.size())
+        assertEquals("https://9.9.9.9/dns-query", servers[0].asString)
+        // The hosts pin is still there.
+        assertEquals(
+            "91.198.77.180",
+            dns.get("hosts").asJsonObject.get("Nlp.dandev.de5.net").asJsonArray[0].asString
+        )
+    }
+
+    @Test
+    fun `pin puts the doh server before existing servers without duplicating it`() {
+        val config = """{"dns":{"servers":["https://1.1.1.1/dns-query"]},"outbounds":[]}"""
+        val pinned = pinProbeIpInConfig(
+            config, "Nlp.dandev.de5.net", "91.198.77.180", "https://9.9.9.9/dns-query"
+        )
+        val servers = JsonParser.parseString(pinned).asJsonObject
+            .get("dns").asJsonObject.get("servers").asJsonArray
+        assertEquals(2, servers.size())
+        assertEquals("https://9.9.9.9/dns-query", servers[0].asString)
+        assertEquals("https://1.1.1.1/dns-query", servers[1].asString)
+
+        // Already present: not added again.
+        val again = pinProbeIpInConfig(
+            pinned, "Nlp.dandev.de5.net", "91.198.77.180", "https://9.9.9.9/dns-query"
+        )
+        val againServers = JsonParser.parseString(again).asJsonObject
+            .get("dns").asJsonObject.get("servers").asJsonArray
+        assertEquals(2, againServers.size())
+    }
+
+    @Test
+    fun `pin without a doh address only adds the hosts entry`() {
+        val config = """{"outbounds":[]}"""
+        val pinned = pinProbeIpInConfig(config, "Nlp.dandev.de5.net", "91.198.77.180", null)
+        val dns = JsonParser.parseString(pinned).asJsonObject.get("dns").asJsonObject
+        assertEquals(
+            "91.198.77.180",
+            dns.get("hosts").asJsonObject.get("Nlp.dandev.de5.net").asJsonArray[0].asString
+        )
+        assertEquals(false, dns.has("servers"))
+    }
 }

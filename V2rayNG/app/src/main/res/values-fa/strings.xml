@@ -640,7 +640,7 @@
     <string name="core_test_stage_ws">WS</string>
     <string name="core_test_stage_unknown">نامشخص</string>
     <string name="core_test_no_doh_note">این تست از کانفیگ تست سرعت استفاده می‌کند که فیکس direct-DoH را ندارد. DNS با تست‌های بالا پوشش داده شده است.</string>
-    <string name="core_test_dns_filtered_note">DNS سیستم آدرس فیلترینگ رو می‌ده، پس این تست نمی‌تونه موفق بشه. دامنه رو به آدرس فیلترینگ حل می‌کنه نه به سرور.</string>
+    <string name="core_test_dns_filtered_note">DNS سیستم آدرس فیلترینگ رو می‌ده. تست، IP پروب رو برای دامنه‌ی سرور پین می‌کنه و آدرس تست رو از طریق DoH حل می‌کنه، پس هنوز می‌تونه موفق بشه.</string>
     <string name="dns_diagnose_restart_note">اگر این کانفیگ همین حالا وصل است، برای اثر کردن راه‌حل اتصال را یک بار قطع و وصل کنید.</string>
     <string name="dns_diagnose_no_domain">این کانفیگ دامنه ندارد؛ DNS دخالتی ندارد.</string>
     <string name="dns_diagnose_no_profile">کانفیگ پیدا نشد.</string>

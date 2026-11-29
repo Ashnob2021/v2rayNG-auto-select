@@ -314,16 +314,25 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                 } else {
                     // Pin the probe's trusted IP for the domain, so the
                     // core dials the real server instead of the system
-                    // DNS answer. The speed-test config strips the DNS
-                    // section, so without this the core resolves through
-                    // the system DNS — on a poisoned network that is the
-                    // filtering sinkhole, and the measurement hangs on
-                    // the blackholed connection instead of answering.
-                    // The pin is test-only: it does not change the
-                    // profile or the direct-DoH fix.
+                    // DNS answer, and resolve the delay-test URL through
+                    // the probe's fastest answering DoH endpoint. The
+                    // speed-test config strips the DNS section, so
+                    // without this the core resolves through the system
+                    // DNS — on a poisoned network that is the filtering
+                    // sinkhole, and the measurement hangs on the
+                    // blackholed connection instead of answering (and
+                    // the test URL's own lookup returns a sinkhole too,
+                    // so the inner TLS handshake times out). The pin and
+                    // the DoH server are test-only: they do not change
+                    // the profile or the direct-DoH fix.
                     val probeIp = _uiState.value.tcp?.ip
                     val configJson = if (probeIp != null) {
-                        pinProbeIpInConfig(result.content, _uiState.value.domain, probeIp)
+                        pinProbeIpInConfig(
+                            result.content,
+                            _uiState.value.domain,
+                            probeIp,
+                            preferredDohAddress(_uiState.value.rows),
+                        )
                     } else {
                         result.content
                     }
