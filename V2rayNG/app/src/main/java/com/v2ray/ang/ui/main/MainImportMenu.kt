@@ -1,8 +1,19 @@
 package com.v2ray.ang.ui.main
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
@@ -52,17 +63,41 @@ internal enum class ServerMenuAction(
     ShareFullContent(R.string.share_method_full_content, isShareAction = true, supportsComplexProfiles = true),
     Edit(R.string.action_edit, isShareAction = false, supportsComplexProfiles = true),
     DiagnoseDns(R.string.dns_diagnose_menu, isShareAction = false, supportsComplexProfiles = false),
+    // Shown only when a fix is active on this profile (see
+    // hasAppliedFixes). Complex profiles support it too, matching the
+    // red dot in the server list, which also shows whenever a flag is on.
+    AppliedChanges(R.string.applied_changes_menu, isShareAction = false, supportsComplexProfiles = true),
     Delete(R.string.action_delete, isShareAction = false, supportsComplexProfiles = true),
+}
+
+/**
+ * One diagnose fix currently active on a profile, with the value the
+ * applied-changes dialog shows for it. Built from the profile's stored
+ * fix flags only; nothing here changes a fix.
+ */
+internal sealed interface AppliedFix {
+    data class DirectDoh(val preferred: String?) : AppliedFix
+    data object SniCaseMixed : AppliedFix
+    data class Fragment(val length: String?, val interval: String?) : AppliedFix
+}
+
+/** The diagnose fixes active on [profile], in menu order. Empty when no fix is on. */
+internal fun appliedFixes(profile: ProfileItem): List<AppliedFix> = buildList {
+    if (profile.directDohEnabled) add(AppliedFix.DirectDoh(profile.directDohPreferred))
+    if (profile.sniCaseMixed) add(AppliedFix.SniCaseMixed)
+    if (profile.fragmentEnabled) add(AppliedFix.Fragment(profile.fragmentLength, profile.fragmentInterval))
 }
 
 internal fun serverMenuActions(
     isComplexProfile: Boolean,
     includeManagementActions: Boolean,
     canDiagnoseDns: Boolean = false,
+    hasAppliedFixes: Boolean = false,
 ): List<ServerMenuAction> = ServerMenuAction.entries.filter { action ->
     (includeManagementActions || action.isShareAction)
         && (!isComplexProfile || action.supportsComplexProfiles)
         && (action != ServerMenuAction.DiagnoseDns || canDiagnoseDns)
+        && (action != ServerMenuAction.AppliedChanges || hasAppliedFixes)
 }
 
 @Composable
@@ -88,25 +123,79 @@ fun ShareMethodDialog(
     onAction: (MainAction) -> Unit,
     onRemove: (String, String) -> Unit,
 ) {
+    // Read-only view of the fixes already on this profile. Transient
+    // presentation state only: the dialog shows the flags as stored,
+    // and Apply/Revert stay on the diagnose screen.
+    var showAppliedChanges by remember { mutableStateOf(false) }
     val menuActions = serverMenuActions(
         isComplexProfile = profile.configType.isComplexType(),
         includeManagementActions = more,
         canDiagnoseDns = Utils.isDomainName(profile.server),
+        hasAppliedFixes = appliedFixes(profile).isNotEmpty(),
     )
+    if (showAppliedChanges) {
+        AppliedChangesDialog(profile = profile, onDismiss = onDismiss)
+        return
+    }
     SelectListDialog(
         options = menuActions,
         optionText = { stringResource(it.labelRes) },
         onSelected = { action ->
-            onDismiss()
             when (action) {
-                ServerMenuAction.ShareQRCode -> onAction(MainAction.ShareQRCode(guid))
-                ServerMenuAction.ShareClipboard -> onAction(MainAction.ShareClipboard(guid))
-                ServerMenuAction.ShareFullContent -> onAction(MainAction.ShareFullContent(guid))
-                ServerMenuAction.Edit -> onAction(MainAction.EditServer(guid, profile))
-                ServerMenuAction.DiagnoseDns -> onAction(MainAction.DiagnoseDns(guid))
-                ServerMenuAction.Delete -> onRemove(guid, profile.remarks)
+                ServerMenuAction.AppliedChanges -> showAppliedChanges = true
+                else -> {
+                    onDismiss()
+                    when (action) {
+                        ServerMenuAction.ShareQRCode -> onAction(MainAction.ShareQRCode(guid))
+                        ServerMenuAction.ShareClipboard -> onAction(MainAction.ShareClipboard(guid))
+                        ServerMenuAction.ShareFullContent -> onAction(MainAction.ShareFullContent(guid))
+                        ServerMenuAction.Edit -> onAction(MainAction.EditServer(guid, profile))
+                        ServerMenuAction.DiagnoseDns -> onAction(MainAction.DiagnoseDns(guid))
+                        ServerMenuAction.Delete -> onRemove(guid, profile.remarks)
+                        ServerMenuAction.AppliedChanges -> Unit
+                    }
+                }
             }
         },
         onDismiss = onDismiss
+    )
+}
+
+/**
+ * Read-only list of the diagnose fixes active on [profile], opened from
+ * the config long-press menu. Apply/Revert live on the diagnose screen.
+ */
+@Composable
+private fun AppliedChangesDialog(
+    profile: ProfileItem,
+    onDismiss: () -> Unit,
+) {
+    val lines = appliedFixes(profile).map { fix ->
+        when (fix) {
+            is AppliedFix.DirectDoh -> fix.preferred?.let {
+                stringResource(R.string.applied_changes_doh_preferred, it)
+            } ?: stringResource(R.string.applied_changes_doh)
+            AppliedFix.SniCaseMixed -> stringResource(R.string.applied_changes_sni_case)
+            is AppliedFix.Fragment -> if (fix.length != null && fix.interval != null) {
+                stringResource(R.string.applied_changes_fragment_values, fix.length, fix.interval)
+            } else {
+                stringResource(R.string.applied_changes_fragment_defaults)
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.applied_changes_menu)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                lines.forEach { line ->
+                    Text(text = line, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
     )
 }

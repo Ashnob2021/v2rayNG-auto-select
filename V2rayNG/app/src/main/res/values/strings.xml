@@ -636,6 +636,12 @@
     <string name="fragment_trials_limit">The trials use the phone TLS stack and send no noise packets, so a passing setting is a strong hint, not proof. Connecting is the proof.</string>
     <string name="fragment_values_in_use">In use: length %1$s · interval %2$s ms</string>
     <string name="fragment_values_settings">In use: the values from Settings → Fragment</string>
+    <string name="applied_changes_menu">Applied changes</string>
+    <string name="applied_changes_doh">Direct DoH: on</string>
+    <string name="applied_changes_doh_preferred">Direct DoH: on (preferred: %1$s)</string>
+    <string name="applied_changes_sni_case">Mixed-case SNI: on</string>
+    <string name="applied_changes_fragment_values">Fragment: on (length %1$s, interval %2$s ms)</string>
+    <string name="applied_changes_fragment_defaults">Fragment: on (Settings defaults)</string>
     <string name="sni_fix_title">Fix: mixed-case SNI</string>
     <string name="sni_fix_note">The SNI is filtered case-sensitively: the lowercase form is blocked, but the same SNI with different letter case reaches the server. The fix sends the SNI with mixed letter case, so the filter no longer matches it.</string>
     <string name="sni_fix_apply">Apply mixed-case SNI</string>

@@ -630,6 +630,12 @@
     <string name="fragment_trials_limit">آزمون‌ها با TLS خود گوشی و بدون بسته‌های noise انجام می‌شوند، پس تنظیم موفق یک نشانه‌ی قوی است نه اثبات. اثبات، وصل شدن است.</string>
     <string name="fragment_values_in_use">در حال استفاده: طول %1$s · فاصله %2$s میلی‌ثانیه</string>
     <string name="fragment_values_settings">در حال استفاده: مقادیر تنظیمات → فرگمنت</string>
+    <string name="applied_changes_menu">تغییرات اعمال‌شده</string>
+    <string name="applied_changes_doh">DoH مستقیم: روشن</string>
+    <string name="applied_changes_doh_preferred">DoH مستقیم: روشن (ترجیحی: %1$s)</string>
+    <string name="applied_changes_sni_case">SNI با حروف متفاوت: روشن</string>
+    <string name="applied_changes_fragment_values">فرگمنت: روشن (طول %1$s، فاصله %2$s میلی‌ثانیه)</string>
+    <string name="applied_changes_fragment_defaults">فرگمنت: روشن (پیش‌فرض تنظیمات)</string>
     <string name="sni_fix_title">اصلاح: SNI با حروف متفاوت</string>
     <string name="sni_fix_note">فیلترینگ SNI به بزرگی و کوچکی حروف حساس است: شکل کوچیک بلاک است، ولی همان SNI با حروف متفاوت به سرور می‌رسد. این اصلاح SNI را با حروف متفاوت می‌فرستد تا فیلتر دیگر آن را نگیرد.</string>
     <string name="sni_fix_apply">اعمال SNI با حروف متفاوت</string>
