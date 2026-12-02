@@ -186,6 +186,27 @@ class DnsVerdictTest {
     }
 
     @Test
+    fun `bogon answering endpoint is not preferred`() {
+        val results = listOf(
+            failed(DnsResolver.DOH_1_1_1_1, ProbeError.NETWORK),
+            DnsProbeResult(DnsResolver.DOH_8_8_8_8, listOf("10.10.34.35"), 50L, null),
+            DnsProbeResult(DnsResolver.DOH_208_67_222_222, listOf("93.184.216.34"), 121L, null),
+            failed(DnsResolver.DOH_94_140_14_14, ProbeError.TIMEOUT),
+        )
+        assertEquals("https://208.67.222.222/dns-query", preferredDohAddress(results))
+    }
+
+    @Test
+    fun `no preferred endpoint when every answer is a bogon`() {
+        val results = listOf(
+            failed(DnsResolver.DOH_1_1_1_1, ProbeError.NETWORK),
+            DnsProbeResult(DnsResolver.DOH_8_8_8_8, listOf("10.10.34.35"), 50L, null),
+            failed(DnsResolver.DOH_94_140_14_14, ProbeError.TIMEOUT),
+        )
+        assertEquals(null, preferredDohAddress(results))
+    }
+
+    @Test
     fun `hostname doh answer does not count as preferred`() {
         val results = listOf(
             failed(DnsResolver.DOH_1_1_1_1, ProbeError.NETWORK),

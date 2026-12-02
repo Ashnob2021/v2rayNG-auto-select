@@ -547,6 +547,25 @@ class TlsProbeTest {
     }
 
     @Test
+    fun `bogon doh answer is skipped for the probe ip`() {
+        val results = listOf(
+            dns(DnsResolver.SYSTEM, "10.10.34.35"),
+            dns(DnsResolver.DOH_1_1_1_1, "10.10.34.35"),
+            dns(DnsResolver.DOH_8_8_8_8, "93.184.216.34"),
+        )
+        assertEquals("93.184.216.34", pickProbeIp(results))
+    }
+
+    @Test
+    fun `no plausible ip when every answer is a bogon`() {
+        val results = listOf(
+            dns(DnsResolver.SYSTEM, "10.10.34.35"),
+            dns(DnsResolver.DOH_1_1_1_1, "10.10.34.35"),
+        )
+        assertNull(pickProbeIp(results))
+    }
+
+    @Test
     fun `public system ip is used even when no doh endpoint answered`() {
         val results = listOf(
             dns(DnsResolver.SYSTEM, "104.17.148.22", "104.17.147.22"),

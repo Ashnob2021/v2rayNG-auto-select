@@ -744,17 +744,20 @@ fun wsReachedServer(result: WsProbeResult): Boolean {
  * When no DoH endpoint answered, the system resolver's answer is the
  * only candidate: dial it only when it looks like a real public
  * address. A bogon — including the filtering sinkhole 10.10.34.34/35 —
- * must never be dialled. This matters on a network that blocks the DoH
- * endpoints themselves while the system resolver still answers
- * correctly (for example, speedtest.net on such a network): the domain
- * is not filtered, DoH is, and skipping TCP/SNI would throw away the
- * one test that can still run. The verdict no longer gates this
- * choice: whether the system answer is plausible is decided from the
- * address itself, not from whether DoH happened to answer.
+ * must never be dialled, from either source: a DoH endpoint can itself
+ * be intercepted and return the sinkhole, and dialling it would make
+ * the TCP/TLS probes test the filter instead of the server. This matters
+ * on a network that blocks the DoH endpoints themselves while the system
+ * resolver still answers correctly (for example, speedtest.net on such
+ * a network): the domain is not filtered, DoH is, and skipping TCP/SNI
+ * would throw away the one test that can still run. The verdict no
+ * longer gates this choice: whether an answer is plausible is decided
+ * from the address itself, not from whether DoH happened to answer.
  * Pure logic, covered by unit tests.
  */
 fun pickProbeIp(results: List<DnsProbeResult>): String? {
     val dohIps = results.filter { it.resolver != DnsResolver.SYSTEM }.flatMap { it.ips.orEmpty() }
+        .filter { !isBogonIp(it) }
     if (dohIps.isNotEmpty()) return dohIps.first()
     return results.firstOrNull { it.resolver == DnsResolver.SYSTEM }
         ?.ips.orEmpty()

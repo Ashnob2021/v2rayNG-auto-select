@@ -115,13 +115,16 @@ fun evaluateVerdict(results: List<DnsProbeResult>): VerdictEvaluation {
  * fastest endpoint that answered this diagnose round. Only IP-based
  * endpoints from AppConfig.DIRECT_DOH_ADDRESSES qualify — the fix is
  * IP-based, so a hostname endpoint (cloudflare-dns.com) cannot be
- * ordered into it. Null when no such endpoint answered, in which case
- * the fix keeps the standard order.
+ * ordered into it. An endpoint qualifies only when at least one of its
+ * answers is a plausible public address: an endpoint whose answers are
+ * all bogons is itself intercepted, and promoting it to first place
+ * would make the core ask the filter for the domain. Null when no such
+ * endpoint answered, in which case the fix keeps the standard order.
  */
 fun preferredDohAddress(results: List<DnsProbeResult>): String? {
     return results
         .filter { it.resolver.dohUrl in AppConfig.DIRECT_DOH_ADDRESSES }
-        .filter { it.ips != null && it.ips.isNotEmpty() }
+        .filter { it.ips.orEmpty().any { ip -> !isBogonIp(ip) } }
         .minByOrNull { it.latencyMs ?: Long.MAX_VALUE }
         ?.resolver?.dohUrl
 }
