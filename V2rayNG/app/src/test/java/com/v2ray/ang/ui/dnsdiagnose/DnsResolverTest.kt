@@ -30,23 +30,23 @@ class DnsResolverTest {
     @Test
     fun hostnameResolversHaveBootstrapIps() {
         for (resolver in hostnameResolvers) {
-            assertTrue("${resolver.name} must have bootstrap IPs", resolver.bootstrapIps.isNotEmpty())
-            assertTrue("${resolver.name} must have a hostname", resolver.hostName.isNotEmpty())
-            assertTrue("${resolver.name} hostname must not be an IP", !ipv4.matches(resolver.hostName))
+            assertTrue(resolver.bootstrapIps.isNotEmpty(), "${resolver.name} must have bootstrap IPs")
+            assertTrue(resolver.hostName.isNotEmpty(), "${resolver.name} must have a hostname")
+            assertTrue(!ipv4.matches(resolver.hostName), "${resolver.name} hostname must not be an IP")
             for (ip in resolver.bootstrapIps) {
-                assertTrue("${resolver.name} bootstrap $ip must be IPv4", ipv4.matches(ip))
+                assertTrue(ipv4.matches(ip), "${resolver.name} bootstrap $ip must be IPv4")
             }
             // The hostname is the host part of the endpoint URL.
             val urlHost = resolver.dohUrl!!.substringAfter("://").substringBefore('/').substringBefore(':')
-            assertEquals(resolver.name, urlHost, resolver.hostName)
+            assertEquals(urlHost, resolver.hostName, resolver.name)
         }
     }
 
     @Test
     fun ipResolversHaveNoBootstrapIps() {
         for (resolver in listOf(DnsResolver.DOH_45_11_45_11, DnsResolver.DOH_101_101_101_101)) {
-            assertTrue("${resolver.name} must have no bootstrap IPs", resolver.bootstrapIps.isEmpty())
-            assertTrue("${resolver.name} hostname must be the IP", ipv4.matches(resolver.hostName))
+            assertTrue(resolver.bootstrapIps.isEmpty(), "${resolver.name} must have no bootstrap IPs")
+            assertTrue(ipv4.matches(resolver.hostName), "${resolver.name} hostname must be the IP")
         }
     }
 
