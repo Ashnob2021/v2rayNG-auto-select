@@ -28,18 +28,6 @@ class DnsFixVerificationTest {
         """.trimIndent()
     }
 
-    private fun configWithSettings(protocol: String, settings: String, domain: String = "example.org"): String {
-        return """
-            {
-              "dns": {"hosts": {}, "servers": [{"address": "https://1.1.1.1/dns-query", "domains": ["full:$domain"], "tag": "direct-doh"}, "https://cloudflare-dns.com/dns-query"]},
-              "outbounds": [
-                {"protocol": "$protocol", "settings": $settings, "streamSettings": {"network": "tcp", "sockopt": {"domainStrategy": "UseIP"}}, "tag": "proxy"},
-                {"protocol": "freedom", "tag": "direct"}
-              ]
-            }
-        """.trimIndent()
-    }
-
     @Test
     fun `applied config is verified`() {
         assertTrue(isDirectDohAppliedInConfig(config(), "example.org"))
@@ -135,36 +123,6 @@ class DnsFixVerificationTest {
     @Test
     fun `config for another domain is not verified`() {
         assertFalse(isDirectDohAppliedInConfig(config(), "example.com"))
-    }
-
-    @Test
-    fun `vmess config is verified`() {
-        assertTrue(
-            isDirectDohAppliedInConfig(
-                configWithSettings("vmess", """{"vnext": [{"address": "example.org", "port": 443, "users": []}]}"""),
-                "example.org"
-            )
-        )
-    }
-
-    @Test
-    fun `vmess config for another domain is not verified`() {
-        assertFalse(
-            isDirectDohAppliedInConfig(
-                configWithSettings("vmess", """{"vnext": [{"address": "example.com", "port": 443, "users": []}]}"""),
-                "example.org"
-            )
-        )
-    }
-
-    @Test
-    fun `shadowsocks config is verified`() {
-        assertTrue(
-            isDirectDohAppliedInConfig(
-                configWithSettings("shadowsocks", """{"servers": [{"address": "example.org", "port": 8388, "method": "aes-256-gcm", "password": "x"}]}"""),
-                "example.org"
-            )
-        )
     }
 
     @Test

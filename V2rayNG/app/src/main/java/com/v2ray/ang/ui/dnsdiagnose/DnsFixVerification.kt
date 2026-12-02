@@ -40,15 +40,7 @@ fun isDirectDohAppliedInConfig(configJson: String?, domain: String): Boolean {
         outbounds.any { outbound ->
             if (!outbound.isJsonObject) return@any false
             val settings = outbound.asJsonObject.get("settings")?.takeIf { it.isJsonObject }?.asJsonObject ?: return@any false
-            // Where the server domain lives depends on the protocol:
-            // settings.address (VLESS/Trojan), vnext[0].address (VMess),
-            // servers[0].address (Shadowsocks/Hysteria2), or
-            // peers[0].endpoint "domain:port" (WireGuard).
             val addressMatches = settings.get("address")?.takeIf { it.isJsonPrimitive }?.asString?.lowercase() == domainLower ||
-                settings.get("vnext")?.takeIf { it.isJsonArray }?.asJsonArray?.firstOrNull()?.takeIf { it.isJsonObject }
-                    ?.asJsonObject?.get("address")?.takeIf { it.isJsonPrimitive }?.asString?.lowercase() == domainLower ||
-                settings.get("servers")?.takeIf { it.isJsonArray }?.asJsonArray?.firstOrNull()?.takeIf { it.isJsonObject }
-                    ?.asJsonObject?.get("address")?.takeIf { it.isJsonPrimitive }?.asString?.lowercase() == domainLower ||
                 settings.get("peers")?.takeIf { it.isJsonArray }?.asJsonArray?.firstOrNull()?.takeIf { it.isJsonObject }
                     ?.asJsonObject?.get("endpoint")?.takeIf { it.isJsonPrimitive }?.asString
                     ?.lowercase()?.startsWith("$domainLower:") == true
