@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application) {
@@ -29,6 +31,13 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
 
     private var startedGuid: String? = null
     private var currentProfile: ProfileItem? = null
+    // Serializes the fix buttons: each fix reads the in-memory profile,
+    // applies only its own change and saves it. Without the lock, two
+    // taps in a row race on the same snapshot and the second save wipes
+    // the first fix — while still toasting success. Only the
+    // read-modify-save is inside the lock; verification, UI updates and
+    // re-probing run outside it, so a slow probe never blocks the next fix.
+    private val fixMutex = Mutex()
     private var probeJob: Job? = null
 
     fun start(guid: String) {
@@ -127,16 +136,19 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
     }
 
     private fun applyFix() {
-        val profile = currentProfile ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 // Remember which endpoint answered on this network: the
                 // generated config writes it first, so the core does not
                 // burn ~5 s per dead endpoint before reaching it.
-                val preferred = preferredDohAddress(_uiState.value.rows)
-                val updated = profile.copy(directDohEnabled = true, directDohPreferred = preferred)
-                MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
-                currentProfile = updated
+                val updated = fixMutex.withLock {
+                    val profile = currentProfile ?: return@withLock null
+                    val preferred = preferredDohAddress(_uiState.value.rows)
+                    val updated = profile.copy(directDohEnabled = true, directDohPreferred = preferred)
+                    MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
+                    currentProfile = updated
+                    updated
+                } ?: return@launch
                 val verified = verifyAppliedFix()
                 withContext(Dispatchers.Main) {
                     _uiState.update {
@@ -154,12 +166,15 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
     }
 
     private fun revertFix() {
-        val profile = currentProfile ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val updated = profile.copy(directDohEnabled = false, directDohPreferred = null)
-                MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
-                currentProfile = updated
+                val updated = fixMutex.withLock {
+                    val profile = currentProfile ?: return@withLock null
+                    val updated = profile.copy(directDohEnabled = false, directDohPreferred = null)
+                    MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
+                    currentProfile = updated
+                    updated
+                } ?: return@launch
                 withContext(Dispatchers.Main) {
                     _uiState.update { it.copy(flagOn = false, fixVerified = false) }
                     toast(R.string.dns_diagnose_reverted)
@@ -182,12 +197,15 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
      * proof the real connection works with it.
      */
     private fun applySniFix() {
-        val profile = currentProfile ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val updated = profile.copy(sniCaseMixed = true)
-                MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
-                currentProfile = updated
+                val updated = fixMutex.withLock {
+                    val profile = currentProfile ?: return@withLock null
+                    val updated = profile.copy(sniCaseMixed = true)
+                    MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
+                    currentProfile = updated
+                    updated
+                } ?: return@launch
                 withContext(Dispatchers.Main) {
                     _uiState.update { it.copy(sniCaseMixed = true) }
                     toast(R.string.sni_fix_applied)
@@ -213,17 +231,20 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
      * profile in the main app.
      */
     private fun setFragmentFix(enabled: Boolean) {
-        val profile = currentProfile ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val best = if (enabled) _uiState.value.fragmentBest else null
-                val updated = profile.copy(
-                    fragmentEnabled = enabled,
-                    fragmentLength = best?.length,
-                    fragmentInterval = best?.interval,
-                )
-                MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
-                currentProfile = updated
+                val updated = fixMutex.withLock {
+                    val profile = currentProfile ?: return@withLock null
+                    val best = if (enabled) _uiState.value.fragmentBest else null
+                    val updated = profile.copy(
+                        fragmentEnabled = enabled,
+                        fragmentLength = best?.length,
+                        fragmentInterval = best?.interval,
+                    )
+                    MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
+                    currentProfile = updated
+                    updated
+                } ?: return@launch
                 withContext(Dispatchers.Main) {
                     _uiState.update {
                         it.copy(
@@ -244,12 +265,15 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
     }
 
     private fun revertSniFix() {
-        val profile = currentProfile ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val updated = profile.copy(sniCaseMixed = false)
-                MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
-                currentProfile = updated
+                val updated = fixMutex.withLock {
+                    val profile = currentProfile ?: return@withLock null
+                    val updated = profile.copy(sniCaseMixed = false)
+                    MmkvManager.encodeServerConfig(_uiState.value.guid, updated)
+                    currentProfile = updated
+                    updated
+                } ?: return@launch
                 withContext(Dispatchers.Main) {
                     _uiState.update { it.copy(sniCaseMixed = false) }
                     toast(R.string.dns_diagnose_reverted)
