@@ -106,6 +106,30 @@ class TlsProbeTest {
     }
 
     @Test
+    fun `reality inconclusive text only when the real sni failed after serverhello`() {
+        val realFailed = tls(TlsProbeVariant.REAL_SNI, TlsOutcome.HANDSHAKE_FAILED)
+        assertTrue(
+            shouldUseRealityInconclusiveText(SniVerdictKind.INCONCLUSIVE, realFailed, isReality = true)
+        )
+        // A REALITY verdict from network errors keeps the shared text.
+        assertFalse(
+            shouldUseRealityInconclusiveText(
+                SniVerdictKind.INCONCLUSIVE,
+                tls(TlsProbeVariant.REAL_SNI, TlsOutcome.NETWORK),
+                isReality = true,
+            )
+        )
+        // Not a REALITY config: the shared text.
+        assertFalse(
+            shouldUseRealityInconclusiveText(SniVerdictKind.INCONCLUSIVE, realFailed, isReality = false)
+        )
+        // Any other verdict: the shared text (or no text at all).
+        assertFalse(
+            shouldUseRealityInconclusiveText(SniVerdictKind.FILTERED, realFailed, isReality = true)
+        )
+    }
+
+    @Test
     fun `reality front sni timeout while harmless sni reaches is still filtered`() {
         // A front SNI that never reaches the server while a harmless
         // one does is the filtering shape even for REALITY: the

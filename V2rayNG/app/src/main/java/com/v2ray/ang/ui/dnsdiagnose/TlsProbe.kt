@@ -501,8 +501,8 @@ enum class TlsOutcome {
     HANDSHAKE_OK,
 
     /** A ServerHello arrived but the handshake then failed (alert, or a
-     *  server such as REALITY that does not complete a plain TLS
-     *  handshake): the SNI reached the server, the TLS layer did not. */
+     *  server that rejects the plain handshake): the SNI reached the
+     *  server, the TLS layer did not. */
     HANDSHAKE_FAILED,
     TIMEOUT,
     RESET,
@@ -655,6 +655,23 @@ fun evaluateSniVerdict(
     // rather than the SNI or TLS. Do not call it blocked.
     if (!hasAlpn) return SniVerdictKind.INCONCLUSIVE
     return SniVerdictKind.TLS_BLOCKED
+}
+
+/**
+ * Whether the INCONCLUSIVE verdict should use the REALITY wording:
+ * the real (front-domain) SNI failed after ServerHello, so the shared
+ * "every handshake failed with a network error" sentence would be
+ * wrong. True only for that shape — a REALITY verdict from network
+ * errors or a missing ALPN keeps the shared text.
+ * Pure logic, covered by unit tests.
+ */
+fun shouldUseRealityInconclusiveText(
+    verdict: SniVerdictKind?,
+    real: TlsProbeResult?,
+    isReality: Boolean,
+): Boolean {
+    return verdict == SniVerdictKind.INCONCLUSIVE && isReality &&
+        real?.outcome == TlsOutcome.HANDSHAKE_FAILED
 }
 
 /**

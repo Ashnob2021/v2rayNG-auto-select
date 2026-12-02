@@ -613,7 +613,15 @@ private fun ConnectionSection(state: DnsDiagnoseUiState) {
             style = MaterialTheme.typography.bodyLarge,
         )
         SniVerdictKind.INCONCLUSIVE -> Text(
-            text = stringResource(R.string.conn_diagnose_sni_inconclusive),
+            text = stringResource(
+                if (shouldUseRealityInconclusiveText(
+                        state.sniVerdict,
+                        state.tls.firstOrNull { it.variant == TlsProbeVariant.REAL_SNI },
+                        state.isReality,
+                    )
+                ) R.string.conn_diagnose_sni_inconclusive_reality
+                else R.string.conn_diagnose_sni_inconclusive
+            ),
             style = MaterialTheme.typography.bodyLarge,
         )
         SniVerdictKind.CASE_SENSITIVE -> Text(
