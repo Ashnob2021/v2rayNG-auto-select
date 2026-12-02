@@ -92,6 +92,7 @@ object TlsProbe {
         alpn: List<String>,
         includeCaseVariant: Boolean = true,
         fragmentConfig: FragmentProbeConfig? = null,
+        isReality: Boolean = false,
     ): ConnectionProbeResult {
         val tcp = probeTcp(ip, port)
         if (tcp.outcome != TcpOutcome.CONNECTED) {
@@ -113,7 +114,7 @@ object TlsProbe {
                 add(probeTls(ip, port, TlsProbeVariant.CASE_SNI, alterSniCase(realSni), alpn))
             }
         }
-        val verdict = evaluateSniVerdict(tls[0], tls[1], tls[2], tls.getOrNull(3), hasAlpn = alpn.isNotEmpty())
+        val verdict = evaluateSniVerdict(tls[0], tls[1], tls[2], tls.getOrNull(3), hasAlpn = alpn.isNotEmpty(), isReality = isReality)
         // Fragment trials only where fragment is the offered fix: the
         // real SNI is filtered while a harmless one reaches the server.
         val trials = if (fragmentConfig != null && shouldOfferFragmentFix(verdict)) {
@@ -588,6 +589,11 @@ fun tlsProbeMode(security: String?): TlsProbeMode {
  * verdict becomes INCONCLUSIVE. A verdict the handshakes themselves
  * prove (NOT_BLOCKED, FILTERED, CASE_SENSITIVE) is unchanged: a
  * completing control handshake proves a no-ALPN ClientHello passes.
+ * [isReality] says the real SNI is a REALITY front domain: a REALITY
+ * server does not complete a plain TLS handshake, so a failure after
+ * ServerHello means the SNI reached the server — the expected shape,
+ * not evidence of filtering. Only a front SNI that never reaches the
+ * server while a harmless one does is FILTERED for REALITY.
  */
 fun evaluateSniVerdict(
     real: TlsProbeResult?,
@@ -595,11 +601,20 @@ fun evaluateSniVerdict(
     noSni: TlsProbeResult?,
     caseSni: TlsProbeResult? = null,
     hasAlpn: Boolean = true,
+    isReality: Boolean = false,
 ): SniVerdictKind {
     if (real == null) return SniVerdictKind.SKIPPED
     // A completed handshake with the real SNI means the SNI is fine,
     // whatever the other variants did.
     if (real.outcome == TlsOutcome.HANDSHAKE_OK) return SniVerdictKind.NOT_BLOCKED
+    // For REALITY the real SNI is the front domain, and a plain TLS
+    // handshake is not a REALITY handshake: the server answers with a
+    // ServerHello and then the handshake fails — that is the healthy
+    // shape, and the SNI has reached the server, so it is not
+    // filtered. (The case check below is skipped too: the front
+    // domain must match the server's serverName exactly, so changing
+    // its letter case is never a fix.)
+    if (isReality && real.outcome == TlsOutcome.HANDSHAKE_FAILED) return SniVerdictKind.NOT_BLOCKED
     // The real SNI's handshake failed but the same SNI with different
     // letter case reaches the server: the filter matches
     // case-sensitively. This check runs before the harmless/no-SNI
@@ -608,7 +623,7 @@ fun evaluateSniVerdict(
     // The case variant must get strictly further than the real SNI:
     // both failing the same way after ServerHello shows no case
     // sensitivity, whatever the variant's letter case.
-    if (caseSni != null && reachedServer(caseSni) &&
+    if (!isReality && caseSni != null && reachedServer(caseSni) &&
         handshakeProgress(caseSni.outcome) > handshakeProgress(real.outcome)
     ) {
         return SniVerdictKind.CASE_SENSITIVE

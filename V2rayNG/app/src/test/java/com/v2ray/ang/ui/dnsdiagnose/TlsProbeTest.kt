@@ -68,6 +68,53 @@ class TlsProbeTest {
     }
 
     @Test
+    fun `reality front sni failing after serverhello while harmless sni reaches is not filtered`() {
+        // A REALITY server does not complete a plain TLS handshake:
+        // the front domain answers with a ServerHello and then the
+        // handshake fails, while a harmless SNI falls through to the
+        // decoy and completes. That is the healthy REALITY shape —
+        // the SNI reached the server — not evidence of filtering.
+        assertEquals(
+            SniVerdictKind.NOT_BLOCKED,
+            evaluateSniVerdict(
+                tls(TlsProbeVariant.REAL_SNI, TlsOutcome.HANDSHAKE_FAILED),
+                tls(TlsProbeVariant.HARMLESS_SNI, TlsOutcome.HANDSHAKE_OK),
+                tls(TlsProbeVariant.NO_SNI, TlsOutcome.RESET),
+                isReality = true,
+            )
+        )
+    }
+
+    @Test
+    fun `reality front sni timeout while harmless sni reaches is still filtered`() {
+        // A front SNI that never reaches the server while a harmless
+        // one does is the filtering shape even for REALITY: the
+        // ClientHello carrying the front domain is dropped.
+        assertEquals(
+            SniVerdictKind.FILTERED,
+            evaluateSniVerdict(
+                tls(TlsProbeVariant.REAL_SNI, TlsOutcome.TIMEOUT),
+                tls(TlsProbeVariant.HARMLESS_SNI, TlsOutcome.HANDSHAKE_OK),
+                tls(TlsProbeVariant.NO_SNI, TlsOutcome.TIMEOUT),
+                isReality = true,
+            )
+        )
+    }
+
+    @Test
+    fun `reality front sni handshake ok means sni is not blocked`() {
+        assertEquals(
+            SniVerdictKind.NOT_BLOCKED,
+            evaluateSniVerdict(
+                tls(TlsProbeVariant.REAL_SNI, TlsOutcome.HANDSHAKE_OK),
+                tls(TlsProbeVariant.HARMLESS_SNI, TlsOutcome.TIMEOUT),
+                tls(TlsProbeVariant.NO_SNI, TlsOutcome.TIMEOUT),
+                isReality = true,
+            )
+        )
+    }
+
+    @Test
     fun `real sni failing after serverhello while the controls fail with network errors means tls blocked`() {
         // Device run 2026-11-28 02:23, DAN-2053-IP-6: the server
         // answered the real SNI, then the handshake failed, while the

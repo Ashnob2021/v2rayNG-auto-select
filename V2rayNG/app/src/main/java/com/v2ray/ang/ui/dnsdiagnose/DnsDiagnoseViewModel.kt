@@ -346,6 +346,7 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                     ip, port, frontDomainSni, alpn,
                     includeCaseVariant = false,
                     fragmentConfig = fragmentProbeConfig(isReality = true),
+                    isReality = true,
                 )
             }
             TlsProbeMode.NONE -> {
