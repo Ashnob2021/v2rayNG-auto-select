@@ -1,8 +1,8 @@
 package com.v2ray.ang.ui.dnsdiagnose
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 /**
  * The hostname DoH endpoints (NetDoctor's list) carry hardcoded

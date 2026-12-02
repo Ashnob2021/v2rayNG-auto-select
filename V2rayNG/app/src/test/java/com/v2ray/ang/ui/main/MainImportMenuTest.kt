@@ -101,7 +101,7 @@ class MainImportMenuTest {
 
     @Test
     fun appliedFixesEmptyWhenNoFixActive() {
-        assertEquals(emptyList(), appliedFixes(ProfileItem.create(EConfigType.VLESS)))
+        assertEquals(emptyList<AppliedFix>(), appliedFixes(ProfileItem.create(EConfigType.VLESS)))
     }
 
     @Test
