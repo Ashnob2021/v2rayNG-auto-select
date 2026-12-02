@@ -68,18 +68,38 @@ class TlsProbeTest {
     }
 
     @Test
-    fun `reality front sni failing after serverhello while harmless sni reaches is not filtered`() {
-        // A REALITY server does not complete a plain TLS handshake:
-        // the front domain answers with a ServerHello and then the
-        // handshake fails, while a harmless SNI falls through to the
-        // decoy and completes. That is the healthy REALITY shape —
-        // the SNI reached the server — not evidence of filtering.
+    fun `reality front sni failing after serverhello while harmless sni reaches is inconclusive`() {
+        // A plain TLS handshake is not a REALITY handshake: the front
+        // domain answers with a ServerHello and then the handshake
+        // fails. That proves neither filtering nor health — a healthy
+        // REALITY server usually completes the plain handshake by
+        // falling through to its dest, and a filter that breaks the
+        // handshake after reading the SNI looks the same. Only the
+        // core test can decide whether REALITY connects, so the
+        // verdict is INCONCLUSIVE and no fragment is offered.
         assertEquals(
-            SniVerdictKind.NOT_BLOCKED,
+            SniVerdictKind.INCONCLUSIVE,
             evaluateSniVerdict(
                 tls(TlsProbeVariant.REAL_SNI, TlsOutcome.HANDSHAKE_FAILED),
                 tls(TlsProbeVariant.HARMLESS_SNI, TlsOutcome.HANDSHAKE_OK),
                 tls(TlsProbeVariant.NO_SNI, TlsOutcome.RESET),
+                isReality = true,
+            )
+        )
+    }
+
+    @Test
+    fun `reality all handshakes failing after serverhello is inconclusive`() {
+        // Every handshake fails after ServerHello: the plain
+        // handshakes all reach a server that rejects them — or a
+        // filter breaks them all. Either way the SNI is not proven
+        // fine, so the verdict is INCONCLUSIVE, not NOT_BLOCKED.
+        assertEquals(
+            SniVerdictKind.INCONCLUSIVE,
+            evaluateSniVerdict(
+                tls(TlsProbeVariant.REAL_SNI, TlsOutcome.HANDSHAKE_FAILED),
+                tls(TlsProbeVariant.HARMLESS_SNI, TlsOutcome.HANDSHAKE_FAILED),
+                tls(TlsProbeVariant.NO_SNI, TlsOutcome.HANDSHAKE_FAILED),
                 isReality = true,
             )
         )

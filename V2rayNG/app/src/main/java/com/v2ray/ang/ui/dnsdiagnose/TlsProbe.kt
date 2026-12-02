@@ -589,11 +589,14 @@ fun tlsProbeMode(security: String?): TlsProbeMode {
  * verdict becomes INCONCLUSIVE. A verdict the handshakes themselves
  * prove (NOT_BLOCKED, FILTERED, CASE_SENSITIVE) is unchanged: a
  * completing control handshake proves a no-ALPN ClientHello passes.
- * [isReality] says the real SNI is a REALITY front domain: a REALITY
- * server does not complete a plain TLS handshake, so a failure after
- * ServerHello means the SNI reached the server — the expected shape,
- * not evidence of filtering. Only a front SNI that never reaches the
- * server while a harmless one does is FILTERED for REALITY.
+ * [isReality] says the real SNI is a REALITY front domain: a plain TLS
+ * handshake is not a REALITY handshake, so a failure after ServerHello
+ * proves neither filtering nor health — a healthy REALITY server
+ * usually completes the plain handshake by falling through to its
+ * dest. Only a front SNI that never reaches the server while a
+ * harmless one does is FILTERED for REALITY; a failure after
+ * ServerHello is INCONCLUSIVE, and only the core test decides
+ * whether REALITY connects.
  */
 fun evaluateSniVerdict(
     real: TlsProbeResult?,
@@ -609,12 +612,16 @@ fun evaluateSniVerdict(
     if (real.outcome == TlsOutcome.HANDSHAKE_OK) return SniVerdictKind.NOT_BLOCKED
     // For REALITY the real SNI is the front domain, and a plain TLS
     // handshake is not a REALITY handshake: the server answers with a
-    // ServerHello and then the handshake fails — that is the healthy
-    // shape, and the SNI has reached the server, so it is not
-    // filtered. (The case check below is skipped too: the front
-    // domain must match the server's serverName exactly, so changing
-    // its letter case is never a fix.)
-    if (isReality && real.outcome == TlsOutcome.HANDSHAKE_FAILED) return SniVerdictKind.NOT_BLOCKED
+    // ServerHello and then the handshake fails. That failure proves
+    // neither filtering nor health — a healthy REALITY server usually
+    // completes the plain handshake by falling through to its dest,
+    // and a filter that breaks the handshake after reading the SNI
+    // looks the same. Only the core test can decide whether REALITY
+    // connects, so the verdict is INCONCLUSIVE: no fragment is
+    // offered, and nothing claims the SNI is fine. (The case check
+    // below is skipped too: the front domain must match the server's
+    // serverName exactly, so changing its letter case is never a fix.)
+    if (isReality && real.outcome == TlsOutcome.HANDSHAKE_FAILED) return SniVerdictKind.INCONCLUSIVE
     // The real SNI's handshake failed but the same SNI with different
     // letter case reaches the server: the filter matches
     // case-sensitively. This check runs before the harmless/no-SNI
