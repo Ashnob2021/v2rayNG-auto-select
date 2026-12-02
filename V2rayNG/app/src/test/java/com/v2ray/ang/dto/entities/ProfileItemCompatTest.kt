@@ -17,7 +17,7 @@ class ProfileItemCompatTest {
     @Test
     fun `profile json without directDohPreferred decodes to null`() {
         val profile = JsonUtil.fromJson(
-            """{"configType":"VLESS","server":"nlp.dandev.de5.net","serverPort":"15304","directDohEnabled":true}""",
+            """{"configType":"VLESS","server":"example.com","serverPort":"443","directDohEnabled":true}""",
             ProfileItem::class.java
         )
         assertTrue(profile!!.directDohEnabled)
@@ -38,7 +38,7 @@ class ProfileItemCompatTest {
     @Test
     fun `profile json without fragmentEnabled decodes to false`() {
         val profile = JsonUtil.fromJson(
-            """{"configType":"TROJAN","server":"TLaw12.dandev.cc.cd","serverPort":"2080","sniCaseMixed":false}""",
+            """{"configType":"TROJAN","server":"example.com","serverPort":"443","sniCaseMixed":false}""",
             ProfileItem::class.java
         )
         assertFalse(profile!!.fragmentEnabled)

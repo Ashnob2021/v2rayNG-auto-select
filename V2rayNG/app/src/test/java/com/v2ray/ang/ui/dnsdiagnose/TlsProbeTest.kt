@@ -160,7 +160,7 @@ class TlsProbeTest {
 
     @Test
     fun `real sni failing after serverhello while the controls fail with network errors means tls blocked`() {
-        // Device run 2026-11-28 02:23, DAN-2053-IP-6: the server
+        // Device run 2026-11-28 02:23, EXAMPLE-443-IP-6: the server
         // answered the real SNI, then the handshake failed, while the
         // harmless SNI and the case variant both failed with network
         // errors and no-SNI was reset. Nothing completed.
@@ -177,7 +177,7 @@ class TlsProbeTest {
 
     @Test
     fun `without a case variant the stored form reaching cannot yield case sensitive`() {
-        // Device run 2026-11-28 02:39, DAN-2053-IP-6, with the
+        // Device run 2026-11-28 02:39, EXAMPLE-443-IP-6, with the
         // mixed-case fix on: the probe no longer runs the case
         // variant, so the stored lowercase form reaching the server
         // must not produce a CASE_SENSITIVE verdict. Real SNI
@@ -397,7 +397,7 @@ class TlsProbeTest {
             shouldOfferSniFix(
                 SniVerdictKind.CASE_SENSITIVE,
                 tls(TlsProbeVariant.CASE_SNI, TlsOutcome.HANDSHAKE_OK),
-                "yrui0hd835j2.pages.dev",
+                "example.com",
             )
         )
         // Proven even when the stored SNI is already mixed-case: the
@@ -407,14 +407,14 @@ class TlsProbeTest {
             shouldOfferSniFix(
                 SniVerdictKind.CASE_SENSITIVE,
                 tls(TlsProbeVariant.CASE_SNI, TlsOutcome.HANDSHAKE_OK),
-                "YrUi0hd835j2.pages.dev",
+                "ExAmPlE.CoM",
             )
         )
     }
 
     @Test
     fun `tls blocked with a lowercase sni and an uncompared case variant offers the sni fix as a try`() {
-        // Device run 2026-11-28 02:23, DAN-2053-IP-6: the case variant
+        // Device run 2026-11-28 02:23, EXAMPLE-443-IP-6: the case variant
         // failed with a network error, so the probe never compared the
         // two forms — but the stored SNI is all-lowercase, so the
         // capitalized form is worth trying.
@@ -422,7 +422,7 @@ class TlsProbeTest {
             shouldOfferSniFix(
                 SniVerdictKind.TLS_BLOCKED,
                 tls(TlsProbeVariant.CASE_SNI, TlsOutcome.NETWORK),
-                "yrui0hd835j2.pages.dev",
+                "example.com",
             )
         )
     }
@@ -433,7 +433,7 @@ class TlsProbeTest {
             shouldOfferSniFix(
                 SniVerdictKind.TLS_BLOCKED,
                 tls(TlsProbeVariant.CASE_SNI, TlsOutcome.HANDSHAKE_FAILED),
-                "yrui0hd835j2.pages.dev",
+                "example.com",
             )
         )
     }
@@ -446,7 +446,7 @@ class TlsProbeTest {
             shouldOfferSniFix(
                 SniVerdictKind.TLS_BLOCKED,
                 tls(TlsProbeVariant.CASE_SNI, TlsOutcome.NETWORK),
-                "YrUi0hd835j2.pages.dev",
+                "ExAmPlE.CoM",
             )
         )
     }
@@ -457,7 +457,7 @@ class TlsProbeTest {
             shouldOfferSniFix(
                 SniVerdictKind.FILTERED,
                 tls(TlsProbeVariant.CASE_SNI, TlsOutcome.TIMEOUT),
-                "yrui0hd835j2.pages.dev",
+                "example.com",
             )
         )
     }
@@ -468,7 +468,7 @@ class TlsProbeTest {
             shouldOfferSniFix(
                 SniVerdictKind.INCONCLUSIVE,
                 tls(TlsProbeVariant.CASE_SNI, TlsOutcome.NETWORK),
-                "yrui0hd835j2.pages.dev",
+                "example.com",
             )
         )
     }
@@ -479,21 +479,21 @@ class TlsProbeTest {
             shouldOfferSniFix(
                 SniVerdictKind.NOT_BLOCKED,
                 tls(TlsProbeVariant.CASE_SNI, TlsOutcome.HANDSHAKE_OK),
-                "yrui0hd835j2.pages.dev",
+                "example.com",
             )
         )
         assertFalse(
             shouldOfferSniFix(
                 SniVerdictKind.SKIPPED,
                 null,
-                "yrui0hd835j2.pages.dev",
+                "example.com",
             )
         )
         assertFalse(
             shouldOfferSniFix(
                 null,
                 null,
-                "yrui0hd835j2.pages.dev",
+                "example.com",
             )
         )
     }
@@ -509,7 +509,7 @@ class TlsProbeTest {
             shouldOfferSniFix(
                 SniVerdictKind.CASE_SENSITIVE,
                 tls(TlsProbeVariant.CASE_SNI, TlsOutcome.HANDSHAKE_OK),
-                "swcdn.apple.com",
+                "example.com",
                 isReality = true,
             )
         )
@@ -517,7 +517,7 @@ class TlsProbeTest {
             shouldOfferSniFix(
                 SniVerdictKind.FILTERED,
                 tls(TlsProbeVariant.CASE_SNI, TlsOutcome.TIMEOUT),
-                "swcdn.apple.com",
+                "example.com",
                 isReality = true,
             )
         )
@@ -539,11 +539,11 @@ class TlsProbeTest {
     fun `doh ip is preferred over system ip`() {
         val results = listOf(
             dns(DnsResolver.SYSTEM, "10.10.34.35"),
-            dns(DnsResolver.DOH_1_1_1_1, "91.198.77.180"),
-            dns(DnsResolver.DOH_8_8_8_8, "91.198.77.180"),
+            dns(DnsResolver.DOH_1_1_1_1, "93.184.216.34"),
+            dns(DnsResolver.DOH_8_8_8_8, "93.184.216.34"),
             dnsFailed(DnsResolver.DOH_CLOUDFLARE),
         )
-        assertEquals("91.198.77.180", pickProbeIp(results))
+        assertEquals("93.184.216.34", pickProbeIp(results))
     }
 
     @Test

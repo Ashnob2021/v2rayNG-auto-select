@@ -6,13 +6,13 @@ import org.junit.jupiter.api.Test
 
 class CoreConfigManagerTest {
 
-    private val directDohDomains = setOf("nlp.dandev.de5.net")
+    private val directDohDomains = setOf("example.org")
 
     @Test
     fun `direct doh domain uses core dns when resolve method is do not resolve`() {
         assertEquals(
             OutboundDomainResolution.USE_CORE_DNS,
-            CoreConfigManager.planOutboundDomainResolution("nlp.dandev.de5.net", directDohDomains, "0", false)
+            CoreConfigManager.planOutboundDomainResolution("example.org", directDohDomains, "0", false)
         )
     }
 
@@ -20,7 +20,7 @@ class CoreConfigManagerTest {
     fun `direct doh domain uses core dns when resolve method is resolve and add`() {
         assertEquals(
             OutboundDomainResolution.USE_CORE_DNS,
-            CoreConfigManager.planOutboundDomainResolution("nlp.dandev.de5.net", directDohDomains, "1", false)
+            CoreConfigManager.planOutboundDomainResolution("example.org", directDohDomains, "1", false)
         )
     }
 
@@ -28,7 +28,7 @@ class CoreConfigManagerTest {
     fun `direct doh domain uses core dns when resolve method is resolve and replace`() {
         assertEquals(
             OutboundDomainResolution.USE_CORE_DNS,
-            CoreConfigManager.planOutboundDomainResolution("nlp.dandev.de5.net", directDohDomains, "2", false)
+            CoreConfigManager.planOutboundDomainResolution("example.org", directDohDomains, "2", false)
         )
     }
 
@@ -36,7 +36,7 @@ class CoreConfigManagerTest {
     fun `direct doh domain match is case insensitive`() {
         assertEquals(
             OutboundDomainResolution.USE_CORE_DNS,
-            CoreConfigManager.planOutboundDomainResolution("Nlp.Dandev.De5.Net", directDohDomains, "0", false)
+            CoreConfigManager.planOutboundDomainResolution("Example.Org", directDohDomains, "0", false)
         )
     }
 
