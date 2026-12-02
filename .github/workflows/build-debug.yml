@@ -85,6 +85,22 @@ jobs:
         distribution: 'temurin'
         java-version: '21'
 
+    # Unit tests run on every push, before the APK build: a failing
+    # test fails the run and blocks the APK upload below.
+    - name: Run unit tests
+      run: |
+        cd ${{ github.workspace }}/V2rayNG
+        echo "sdk.dir=${ANDROID_HOME}" > local.properties
+        chmod 755 gradlew
+        ./gradlew testFdroidDebugUnitTest --no-daemon
+
+    - name: Upload unit test reports
+      uses: actions/upload-artifact@v7
+      if: ${{ failure() }}
+      with:
+        name: unit-test-reports
+        path: ${{ github.workspace }}/V2rayNG/app/build/reports/tests/testFdroidDebugUnitTest/
+
     # Only the fdroid flavor is built and uploaded: the diagnose
     # work is tested on the fdroid flavor (com.v2ray.ang.fdroid),
     # and only its arm64-v8a APK is needed — no playstore build,
