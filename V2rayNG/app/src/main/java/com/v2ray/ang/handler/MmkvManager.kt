@@ -99,6 +99,10 @@ object MmkvManager {
         profileFullStorage.removeValuesForKeys(keys)
         serverAffStorage.removeValuesForKeys(keys)
         serverRawStorage.removeValuesForKeys(keys)
+        // The per-config traffic statistics are keyed by GUID too; drop them
+        // with the payload so orphaned "${guid}_UP/_DOWN" records do not
+        // accumulate in the traffic store.
+        guids.forEach { removeTrafficStats(it) }
     }
 
     private fun requireStorageWrite(success: Boolean, message: String) {
@@ -365,17 +369,29 @@ object MmkvManager {
             }
 
             val serverList = if (append) {
-                decodeServerList(subscriptionId)
-            } else {
-                replacedServers.filter { guid ->
-                    decodeServerConfig(guid)?.configType?.isGroupType() == true
-                }.toMutableList()
-            }
-            val indexedServers = serverList.toHashSet()
-            profiles.keys.forEach { guid ->
-                if (indexedServers.add(guid)) {
-                    serverList.add(0, guid)
+                val list = decodeServerList(subscriptionId)
+                val indexedServers = list.toHashSet()
+                profiles.keys.forEach { guid ->
+                    if (indexedServers.add(guid)) {
+                        list.add(0, guid)
+                    }
                 }
+                list
+            } else {
+                // Keep the stored order of the profiles that survive the update
+                // (reused GUIDs and group configs), so a user's manual sort is
+                // not lost when a subscription is refreshed. Genuinely new
+                // configs are appended in parsed order.
+                val list = replacedServers.filter { guid ->
+                    guid in profiles ||
+                        decodeServerConfig(guid)?.configType?.isGroupType() == true
+                }.toMutableList()
+                profiles.keys.forEach { guid ->
+                    if (guid !in list) {
+                        list.add(guid)
+                    }
+                }
+                list
             }
             requireStorageWrite(
                 persistServerList(serverList, subscriptionId),
@@ -666,6 +682,7 @@ object MmkvManager {
                 profileFullStorage.removeValuesForKeys(keys)
                 serverAffStorage.removeValuesForKeys(keys)
                 serverRawStorage.removeValuesForKeys(keys)
+                orphans.forEach { removeTrafficStats(it) }
             }
             orphans.size
         } finally {
@@ -733,8 +750,9 @@ object MmkvManager {
      *
      * @param guid The subscription GUID.
      * @param subItem The subscription item.
+     * @return The subscription GUID (generated when [guid] is blank).
      */
-    fun encodeSubscription(guid: String, subItem: SubscriptionItem) {
+    fun encodeSubscription(guid: String, subItem: SubscriptionItem): String {
         val key = guid.ifBlank { Utils.getUuid() }
         subStorage.encode(key, JsonUtil.toJson(subItem))
 
@@ -743,6 +761,7 @@ object MmkvManager {
             subsList.add(key)
             encodeSubsList(subsList)
         }
+        return key
     }
 
     /**

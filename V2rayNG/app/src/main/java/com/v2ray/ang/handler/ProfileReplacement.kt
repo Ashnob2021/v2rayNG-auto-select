@@ -49,6 +49,22 @@ internal object ProfileReplacement {
     }
 
     /**
+     * Stable identity key for a parsed profile, used to reuse the GUID of an
+     * existing profile of the same subscription across updates, so the user's
+     * sort order and the per-config traffic statistics survive. Returns null
+     * when any part of the key is missing, so configs without remarks, server,
+     * port or password always get a fresh GUID (same as before).
+     */
+    fun matchKey(profile: ProfileItem): String? {
+        val remarks = profile.remarks?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val server = profile.server?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val port = profile.serverPort?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val password = profile.password?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        return listOf(remarks, server, port, password)
+            .joinToString("\u0001") { it.lowercase(java.util.Locale.ROOT) }
+    }
+
+    /**
      * Finds replaced payloads that are safe to remove.
      *
      * A null cross-group reference set means that at least one raw group index could not

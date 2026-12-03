@@ -32,7 +32,7 @@ import java.net.URI
 
 object AngConfigManager {
 
-    private data class ParsedProfile(
+    internal data class ParsedProfile(
         val profile: ProfileItem,
         val rawConfig: String? = null,
     )
@@ -192,14 +192,22 @@ object AngConfigManager {
             }
 
             var countSub = parseBatchSubscription(server)
-            if (countSub <= 0) {
+            if (countSub.isEmpty()) {
                 countSub = parseBatchSubscription(Utils.decode(server))
             }
-            if (countSub > 0) {
-                updateConfigViaSubAll()
+            if (countSub.isNotEmpty()) {
+                // Update only the subscriptions that were just imported. Updating
+                // every stored subscription here would recreate all of their
+                // profiles and wipe the user's sort order and per-config
+                // traffic statistics; the manual "update all" action keeps
+                // using updateConfigViaSubAll() on purpose.
+                countSub.fold(SubscriptionUpdateResult()) { acc, guid ->
+                    val subItem = MmkvManager.decodeSubscription(guid) ?: return@fold acc
+                    acc + updateConfigViaSub(SubscriptionCache(guid, subItem))
+                }
             }
 
-            count to countSub
+            count to countSub.size
         } catch (e: ProfileStorageException) {
             LogUtil.e(AppConfig.TAG, "Failed to store imported profiles", e)
             0 to 0
@@ -210,27 +218,27 @@ object AngConfigManager {
      * Parses a batch of subscriptions.
      *
      * @param servers The servers string.
-     * @return The number of subscriptions parsed.
+     * @return The GUIDs of the newly imported subscriptions.
      */
-    private fun parseBatchSubscription(servers: String?): Int {
+    internal fun parseBatchSubscription(servers: String?): List<String> {
         try {
             if (servers == null) {
-                return 0
+                return emptyList()
             }
 
-            var count = 0
+            val imported = mutableListOf<String>()
             servers.lines()
                 .distinct()
                 .forEach { str ->
                     if (Utils.isValidSubUrl(str)) {
-                        count += importUrlAsSubscription(str)
+                        importUrlAsSubscription(str)?.let { imported.add(it) }
                     }
                 }
-            return count
+            return imported
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to parse batch subscription", e)
         }
-        return 0
+        return emptyList()
     }
 
     /**
@@ -287,6 +295,44 @@ object AngConfigManager {
     }
 
     /**
+     * Assigns a GUID to each parsed profile, reusing the GUID of an existing
+     * profile of the same subscription when the parsed config is the same one
+     * (same remarks, server, port and password). Only genuinely new configs
+     * get a fresh GUID, so the user's sort order and the per-config traffic
+     * statistics keyed by GUID survive subscription updates.
+     *
+     * @param configs The parsed profiles to assign GUIDs to.
+     * @param subid The subscription ID.
+     * @return The parsed profiles keyed by their assigned GUID, in parsed order.
+     */
+    internal fun assignStableGuids(
+        configs: List<ParsedProfile>,
+        subid: String,
+    ): LinkedHashMap<String, ParsedProfile> {
+        val existingGuidByKey = buildMap {
+            MmkvManager.decodeServerList(subid).forEach { guid ->
+                val existing = MmkvManager.decodeServerConfig(guid) ?: return@forEach
+                ProfileReplacement.matchKey(existing)?.let { key ->
+                    putIfAbsent(key, guid)
+                }
+            }
+        }
+
+        val keyToParsed = linkedMapOf<String, ParsedProfile>()
+        configs.forEach { parsed ->
+            val reusedGuid = ProfileReplacement.matchKey(parsed.profile)
+                ?.let { existingGuidByKey[it] }
+            val guid = if (reusedGuid != null && reusedGuid !in keyToParsed) {
+                reusedGuid
+            } else {
+                Utils.getUuid()
+            }
+            keyToParsed[guid] = parsed
+        }
+        return keyToParsed
+    }
+
+    /**
      * Commits parsed profiles before removing the profiles they replace.
      *
      * @param configs The parsed profiles to save.
@@ -298,13 +344,11 @@ object AngConfigManager {
         subid: String,
         append: Boolean,
     ) {
-        val keyToProfile = linkedMapOf<String, ProfileItem>()
+        val keyToParsed = assignStableGuids(configs, subid)
+        val keyToProfile = keyToParsed.mapValues { (_, parsed) -> parsed.profile }
         val rawConfigs = mutableMapOf<String, String>()
-
-        configs.forEach { parsed ->
-            val key = Utils.getUuid()
-            keyToProfile[key] = parsed.profile
-            parsed.rawConfig?.let { raw -> rawConfigs[key] = raw }
+        keyToParsed.forEach { (guid, parsed) ->
+            parsed.rawConfig?.let { raw -> rawConfigs[guid] = raw }
         }
 
         MmkvManager.saveServerProfiles(
@@ -617,21 +661,21 @@ object AngConfigManager {
      * Imports a URL as a subscription.
      *
      * @param url The URL.
-     * @return The number of subscriptions imported.
+     * @return The GUID of the newly imported subscription, or null when the
+     * URL is already stored.
      */
-    private fun importUrlAsSubscription(url: String): Int {
+    private fun importUrlAsSubscription(url: String): String? {
         val subscriptions = MmkvManager.decodeSubscriptions()
         subscriptions.forEach {
             if (it.subscription.url == url) {
-                return 0
+                return null
             }
         }
         val uri = URI(Utils.fixIllegalUrl(url))
         val subItem = SubscriptionItem()
         subItem.remarks = uri.fragment ?: "import sub"
         subItem.url = url
-        MmkvManager.encodeSubscription("", subItem)
-        return 1
+        return MmkvManager.encodeSubscription("", subItem)
     }
 
     /** Generates a description for the profile.
