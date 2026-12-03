@@ -93,16 +93,28 @@ object MmkvManager {
         }
     }
 
-    private fun removeProfilePayloads(guids: Collection<String>) {
+    /**
+     * Removes the stored payloads of the given GUIDs, together with their
+     * per-config traffic records.
+     *
+     * Keys are removed one by one through removeValueForKey instead of the
+     * batch removeValuesForKeys: the batch method is a directly-native MMKV
+     * method, so it cannot be intercepted by the Mockito mocks used in unit
+     * tests, while the per-key method is plain Java. The sets removed here
+     * are tiny (a handful of GUIDs per update), so the extra calls are
+     * negligible.
+     */
+    internal fun removeProfilePayloads(guids: Collection<String>) {
         if (guids.isEmpty()) return
-        val keys = guids.toTypedArray()
-        profileFullStorage.removeValuesForKeys(keys)
-        serverAffStorage.removeValuesForKeys(keys)
-        serverRawStorage.removeValuesForKeys(keys)
-        // The per-config traffic statistics are keyed by GUID too; drop them
-        // with the payload so orphaned "${guid}_UP/_DOWN" records do not
-        // accumulate in the traffic store.
-        guids.forEach { removeTrafficStats(it) }
+        guids.forEach { guid ->
+            profileFullStorage.removeValueForKey(guid)
+            serverAffStorage.removeValueForKey(guid)
+            serverRawStorage.removeValueForKey(guid)
+            // The per-config traffic statistics are keyed by GUID too; drop
+            // them with the payload so orphaned "${guid}_UP/_DOWN" records
+            // do not accumulate in the traffic store.
+            removeTrafficStats(guid)
+        }
     }
 
     private fun requireStorageWrite(success: Boolean, message: String) {
@@ -319,6 +331,49 @@ object MmkvManager {
     }
 
     /**
+     * Builds the server list for appending a profile batch: the new configs
+     * are prepended to the stored list, in parsed order, without duplicating
+     * a GUID that is already stored. Pure function, so the order is directly
+     * unit-testable without touching MMKV.
+     */
+    internal fun buildAppendedServerList(
+        storedList: List<String>,
+        profiles: Map<String, ProfileItem>,
+    ): List<String> {
+        val list = storedList.toMutableList()
+        val indexedServers = list.toHashSet()
+        profiles.keys.forEach { guid ->
+            if (indexedServers.add(guid)) {
+                list.add(0, guid)
+            }
+        }
+        return list
+    }
+
+    /**
+     * Builds the server list for a subscription refresh (append=false):
+     * the profiles that survive the update (reused GUIDs and group configs)
+     * keep their stored order, so a user's manual sort is not lost, and
+     * genuinely new configs are appended in parsed order. Pure function, so
+     * the order is directly unit-testable without touching MMKV.
+     */
+    internal fun buildReplacedServerList(
+        replacedServers: List<String>,
+        profiles: Map<String, ProfileItem>,
+        isGroupConfig: (String) -> Boolean,
+    ): List<String> {
+        val list = replacedServers.filter { guid ->
+            guid in profiles || isGroupConfig(guid)
+        }.toMutableList()
+        profiles.keys.forEach { guid ->
+            if (guid !in list) {
+                list.add(guid)
+            }
+        }
+        return list
+    }
+
+    /**
      * Saves a profile batch before publishing its group index and removing replaced payloads.
      *
      * @param profiles Generated GUIDs and parsed profiles, in insertion order.
@@ -369,29 +424,15 @@ object MmkvManager {
             }
 
             val serverList = if (append) {
-                val list = decodeServerList(subscriptionId)
-                val indexedServers = list.toHashSet()
-                profiles.keys.forEach { guid ->
-                    if (indexedServers.add(guid)) {
-                        list.add(0, guid)
-                    }
-                }
-                list
+                buildAppendedServerList(decodeServerList(subscriptionId), profiles)
             } else {
-                // Keep the stored order of the profiles that survive the update
-                // (reused GUIDs and group configs), so a user's manual sort is
-                // not lost when a subscription is refreshed. Genuinely new
-                // configs are appended in parsed order.
-                val list = replacedServers.filter { guid ->
-                    guid in profiles ||
+                buildReplacedServerList(
+                    replacedServers = replacedServers,
+                    profiles = profiles,
+                    isGroupConfig = { guid ->
                         decodeServerConfig(guid)?.configType?.isGroupType() == true
-                }.toMutableList()
-                profiles.keys.forEach { guid ->
-                    if (guid !in list) {
-                        list.add(guid)
-                    }
-                }
-                list
+                    },
+                )
             }
             requireStorageWrite(
                 persistServerList(serverList, subscriptionId),
@@ -678,11 +719,7 @@ object MmkvManager {
             ) ?: return@synchronized null
 
             if (orphans.isNotEmpty()) {
-                val keys = orphans.toTypedArray()
-                profileFullStorage.removeValuesForKeys(keys)
-                serverAffStorage.removeValuesForKeys(keys)
-                serverRawStorage.removeValuesForKeys(keys)
-                orphans.forEach { removeTrafficStats(it) }
+                removeProfilePayloads(orphans)
             }
             orphans.size
         } finally {
