@@ -3,6 +3,7 @@ package com.v2ray.ang.handler
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
@@ -124,6 +125,51 @@ class ProfileReplacementTest {
         )
 
         assertEquals(emptySet<String>(), result)
+    }
+
+    @Test
+    fun `matchKey ignores case and surrounding whitespace`() {
+        val first = ProfileReplacement.matchKey(
+            profile(remarks = " Alpha ", server = "ALPHA.example.com", port = "443", password = "uuid-alpha"),
+        )
+        val second = ProfileReplacement.matchKey(
+            profile(remarks = "alpha", server = "alpha.example.com", port = "443", password = "uuid-alpha"),
+        )
+
+        assertEquals(first, second)
+    }
+
+    @Test
+    fun `matchKey is null when any part is blank`() {
+        assertNull(ProfileReplacement.matchKey(profile(server = "host", port = "443", password = "secret")))
+        assertNull(ProfileReplacement.matchKey(profile(remarks = "name", port = "443", password = "secret")))
+        assertNull(ProfileReplacement.matchKey(profile(remarks = "name", server = "host", password = "secret")))
+        assertNull(ProfileReplacement.matchKey(profile(remarks = "name", server = "host", port = "443")))
+        assertNull(ProfileReplacement.matchKey(profile(remarks = " ", server = "host", port = "443", password = "secret")))
+    }
+
+    @Test
+    fun `matchKey differs when the password differs`() {
+        val first = ProfileReplacement.matchKey(
+            profile(remarks = "name", server = "host", port = "443", password = "one"),
+        )
+        val second = ProfileReplacement.matchKey(
+            profile(remarks = "name", server = "host", port = "443", password = "two"),
+        )
+
+        assertNotEquals(first, second)
+    }
+
+    @Test
+    fun `matchKey differs when the remarks differ`() {
+        val first = ProfileReplacement.matchKey(
+            profile(remarks = "one", server = "host", port = "443", password = "secret"),
+        )
+        val second = ProfileReplacement.matchKey(
+            profile(remarks = "two", server = "host", port = "443", password = "secret"),
+        )
+
+        assertNotEquals(first, second)
     }
 
     private fun profile(
