@@ -20,6 +20,13 @@ import org.mockito.Mockito.mockStatic
  * subscription used to refresh every stored subscription, recreate all of
  * its profiles with fresh GUIDs, scramble the user's sort order and zero
  * the per-config traffic statistics.
+ *
+ * Note: saveServerProfiles and removeOrphanedServerProfiles themselves
+ * cannot run in JVM unit tests — they take MMKV's native lock(), which
+ * Mockito cannot intercept — so their order and removal logic is tested
+ * here through the pure functions they call (buildReplacedServerList,
+ * buildAppendedServerList, removeProfilePayloads) and the pure
+ * OrphanProfileCleaner (tested separately).
  */
 class SubscriptionUpdatePreservationTest {
 
@@ -68,7 +75,7 @@ class SubscriptionUpdatePreservationTest {
 
     @Test
     fun assignStableGuidsReusesGuidForMatchingProfile() {
-        seedSub(
+        seedProfiles(
             SUB_ID,
             mapOf(
                 "guid-a" to vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha"),
@@ -97,7 +104,7 @@ class SubscriptionUpdatePreservationTest {
 
     @Test
     fun assignStableGuidsGivesFreshGuidToDuplicateMatch() {
-        seedSub(
+        seedProfiles(
             SUB_ID,
             mapOf(
                 "guid-a" to vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha"),
@@ -118,9 +125,62 @@ class SubscriptionUpdatePreservationTest {
     }
 
     @Test
-    fun saveServerProfilesPreservesUserSortOrderAndTraffic() {
+    fun buildReplacedServerListPreservesStoredOrderOfSurvivors() {
+        val result = MmkvManager.buildReplacedServerList(
+            // User-sorted order: c, a, b (deliberately not the parse order).
+            replacedServers = listOf("guid-c", "guid-a", "guid-b"),
+            profiles = mapOf(
+                "guid-a" to vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha"),
+                "guid-b" to vlessProfile("Beta", "beta.example.com", password = "uuid-beta"),
+                "guid-fresh" to vlessProfile("Delta", "delta.example.com", password = "uuid-delta"),
+            ),
+            isGroupConfig = { false },
+        )
+
+        // Surviving profiles keep their stored order; the new config is
+        // appended in parsed order instead of scrambling the list.
+        assertEquals(listOf("guid-a", "guid-b", "guid-fresh"), result)
+    }
+
+    @Test
+    fun buildReplacedServerListKeepsGroupConfigsInPlace() {
+        val result = MmkvManager.buildReplacedServerList(
+            replacedServers = listOf("guid-group", "guid-a"),
+            profiles = mapOf(
+                "guid-a" to vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha"),
+            ),
+            isGroupConfig = { guid -> guid == "guid-group" },
+        )
+
+        assertEquals(listOf("guid-group", "guid-a"), result)
+    }
+
+    @Test
+    fun buildAppendedServerListPrependsNewConfigsWithoutDuplicating() {
+        assertEquals(
+            listOf("guid-new", "guid-a"),
+            MmkvManager.buildAppendedServerList(
+                storedList = listOf("guid-a"),
+                profiles = mapOf(
+                    "guid-new" to vlessProfile("Beta", "beta.example.com", password = "uuid-beta"),
+                ),
+            ),
+        )
+        assertEquals(
+            listOf("guid-a"),
+            MmkvManager.buildAppendedServerList(
+                storedList = listOf("guid-a"),
+                profiles = mapOf(
+                    "guid-a" to vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha"),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun refreshKeepsOrderAndTrafficForReusedGuids() {
         // User-sorted order: c, a, b (deliberately not the parse order).
-        seedSub(
+        seedProfiles(
             SUB_ID,
             mapOf(
                 "guid-c" to vlessProfile("Charlie", "charlie.example.com", password = "uuid-charlie"),
@@ -143,64 +203,56 @@ class SubscriptionUpdatePreservationTest {
             SUB_ID,
         )
         val keyToProfile = keyToParsed.mapValues { (_, parsed) -> parsed.profile }
-        MmkvManager.saveServerProfiles(keyToProfile, emptyMap(), SUB_ID, append = false)
+        val newList = MmkvManager.buildReplacedServerList(
+            replacedServers = MmkvManager.decodeServerList(SUB_ID),
+            profiles = keyToProfile,
+            isGroupConfig = { guid ->
+                MmkvManager.decodeServerConfig(guid)?.configType?.isGroupType() == true
+            },
+        )
 
         val freshDeltaGuid = keyToParsed.keys.first()
-        // Surviving profiles keep their stored order; the new config is
-        // appended in parsed order instead of scrambling the list.
-        assertEquals(listOf("guid-a", "guid-b", freshDeltaGuid), MmkvManager.decodeServerList(SUB_ID))
-        assertEquals("Alpha", MmkvManager.decodeServerConfig("guid-a")?.remarks)
+        assertEquals(listOf("guid-a", "guid-b", freshDeltaGuid), newList)
+        // The traffic of survivors is untouched: their GUIDs survived.
         assertEquals(111L, MmkvManager.getTrafficUpload("guid-a"))
         assertEquals(222L, MmkvManager.getTrafficDownload("guid-a"))
         assertEquals(333L, MmkvManager.getTrafficUpload("guid-b"))
         assertEquals(444L, MmkvManager.getTrafficDownload("guid-b"))
-        // Charlie is gone, with its payload and its traffic records.
+        // Charlie is gone: its payload and its traffic records go away.
+        val removed = MmkvManager.decodeServerList(SUB_ID).filter { it !in newList }.toSet()
+        assertEquals(setOf("guid-c"), removed)
+        MmkvManager.removeProfilePayloads(removed)
         assertNull(MmkvManager.decodeServerConfig("guid-c"))
         assertNull(MmkvManager.getTrafficUpload("guid-c"))
         assertNull(MmkvManager.getTrafficDownload("guid-c"))
+        assertEquals(111L, MmkvManager.getTrafficUpload("guid-a"))
     }
 
     @Test
-    fun saveServerProfilesAppendStillPrependsNewConfigs() {
-        seedSub(
+    fun removeProfilePayloadsRemovesPayloadAndTrafficOnlyForRemovedGuids() {
+        seedProfiles(
             SUB_ID,
             mapOf(
                 "guid-a" to vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha"),
+                "guid-b" to vlessProfile("Beta", "beta.example.com", password = "uuid-beta"),
             ),
         )
+        MmkvManager.addTrafficStats("guid-a", 111L, 222L)
+        MmkvManager.addTrafficStats("guid-b", 333L, 444L)
 
-        MmkvManager.saveServerProfiles(
-            mapOf("guid-new" to vlessProfile("Beta", "beta.example.com", password = "uuid-beta")),
-            emptyMap(),
-            SUB_ID,
-            append = true,
-        )
+        MmkvManager.removeProfilePayloads(setOf("guid-b"))
 
-        assertEquals(listOf("guid-new", "guid-a"), MmkvManager.decodeServerList(SUB_ID))
-    }
+        assertNull(MmkvManager.decodeServerConfig("guid-b"))
+        assertNull(MmkvManager.getTrafficUpload("guid-b"))
+        assertNull(MmkvManager.getTrafficDownload("guid-b"))
+        assertEquals("Alpha", MmkvManager.decodeServerConfig("guid-a")?.remarks)
+        assertEquals(111L, MmkvManager.getTrafficUpload("guid-a"))
+        assertEquals(222L, MmkvManager.getTrafficDownload("guid-a"))
 
-    @Test
-    fun removeOrphanedServerProfilesCleansUpTraffic() {
-        seedSub(
-            SUB_ID,
-            mapOf(
-                "guid-live" to vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha"),
-            ),
-        )
-        // Payload present but referenced by no server index.
-        MmkvTestFixtures.profileFullValues["guid-orphan"] =
-            JsonUtil.toJson(vlessProfile("Orphan", "orphan.example.com", password = "uuid-orphan"))
-        MmkvManager.addTrafficStats("guid-live", 10L, 20L)
-        MmkvManager.addTrafficStats("guid-orphan", 30L, 40L)
-
-        assertEquals(1, MmkvManager.removeOrphanedServerProfiles())
-
-        assertNull(MmkvManager.decodeServerConfig("guid-orphan"))
-        assertNull(MmkvManager.getTrafficUpload("guid-orphan"))
-        assertNull(MmkvManager.getTrafficDownload("guid-orphan"))
-        assertEquals("Alpha", MmkvManager.decodeServerConfig("guid-live")?.remarks)
-        assertEquals(10L, MmkvManager.getTrafficUpload("guid-live"))
-        assertEquals(20L, MmkvManager.getTrafficDownload("guid-live"))
+        // Empty input is a no-op.
+        MmkvManager.removeProfilePayloads(emptySet())
+        assertEquals("Alpha", MmkvManager.decodeServerConfig("guid-a")?.remarks)
+        assertEquals(111L, MmkvManager.getTrafficUpload("guid-a"))
     }
 
     private fun vlessProfile(
@@ -219,18 +271,17 @@ class SubscriptionUpdatePreservationTest {
         }
     }
 
-    private fun seedSub(subId: String, profiles: Map<String, ProfileItem>) {
-        MmkvManager.encodeSubscription(
-            subId,
-            SubscriptionItem().apply {
-                remarks = "Sub $subId"
-                url = "https://$subId.example.com/sub"
-            },
-        )
+    /**
+     * Seeds profile payloads and their server index straight into the
+     * in-memory fixture maps. (MmkvManager.encodeServerConfig and
+     * encodeServerList take MMKV's native lock(), which cannot run in JVM
+     * unit tests.)
+     */
+    private fun seedProfiles(subId: String, profiles: Map<String, ProfileItem>) {
         profiles.forEach { (guid, profile) ->
-            MmkvManager.encodeServerConfig(guid, profile)
+            MmkvTestFixtures.profileFullValues[guid] = JsonUtil.toJson(profile)
         }
-        // encodeServerConfig prepends each GUID; restore the intended order.
-        MmkvManager.encodeServerList(profiles.keys.toMutableList(), subId)
+        MmkvTestFixtures.mainValues["SUB_SERVERS_$subId"] =
+            JsonUtil.toJson(profiles.keys.toList())
     }
 }

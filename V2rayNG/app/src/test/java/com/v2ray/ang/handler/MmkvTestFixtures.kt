@@ -106,10 +106,10 @@ object MmkvTestFixtures {
             true
         }
         whenever(store.allKeys()).thenAnswer { values.keys.toTypedArray() }
-        doAnswer { invocation ->
-            invocation.getArgument<Array<String>>(0).forEach { values.remove(it) }
-            null
-        }.whenever(store).removeValuesForKeys(any())
+        // Note: MMKV.removeValuesForKeys is a directly-native method, so it
+        // cannot be stubbed on a Mockito mock; production code removes keys
+        // one by one through removeValueForKey instead (see
+        // MmkvManager.removeProfilePayloads).
         doAnswer { invocation ->
             values.remove(invocation.getArgument<String>(0))
             null
