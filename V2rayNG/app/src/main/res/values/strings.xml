@@ -347,7 +347,7 @@
     <string name="title_sub_update">Update subscription</string>
     <string name="sub_usage_refresh">Refresh usage</string>
     <string name="sub_usage_refreshed">Usage refreshed</string>
-    <string name="sub_usage_refresh_failed">Couldn't refresh usage</string>
+    <string name="sub_usage_refresh_failed">Usage refresh failed</string>
     <string name="title_ping_all_server">Test TCP delays (TCPing)</string>
     <string name="title_real_ping_all_server">Test real delays</string>
     <string name="title_user_asset_setting">Asset files</string>
