@@ -201,6 +201,9 @@ class MainRepository(
     override fun updateConfigViaSub(subscriptionCache: SubscriptionCache): SubscriptionUpdateResult =
         AngConfigManager.updateConfigViaSub(subscriptionCache)
 
+    override fun refreshSubscriptionUsage(subscriptionCache: SubscriptionCache): Boolean =
+        AngConfigManager.refreshSubscriptionUsage(subscriptionCache)
+
     override fun shareNonCustomConfigsToClipboard(guids: List<String>): Int =
         AngConfigManager.shareNonCustomConfigsToClipboard(app, guids)
 

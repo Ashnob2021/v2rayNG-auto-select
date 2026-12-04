@@ -51,6 +51,7 @@ sealed interface MainAction {
     data object ClearTrafficStats : MainAction
     data object UpdateSubscriptions : MainAction
     data class UpdateGroupSubscription(val groupId: String) : MainAction
+    data class RefreshGroupUsage(val groupId: String) : MainAction
     data object ExportAll : MainAction
 
     data object ImportQRcode : MainAction

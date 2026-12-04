@@ -303,6 +303,7 @@ class MainViewModel(
             MainAction.ClearTrafficStats -> clearTrafficStats()
             MainAction.UpdateSubscriptions -> importConfigViaSub(uiState.value.selectedGroupId)
             is MainAction.UpdateGroupSubscription -> importConfigViaSub(action.groupId)
+            is MainAction.RefreshGroupUsage -> refreshGroupUsage(action.groupId)
             MainAction.ExportAll -> exportAllAsync()
             is MainAction.SelectGroup -> subscriptionIdChanged(action.groupId)
             is MainAction.SelectServer -> updateSelectedGuid(action.guid)
@@ -595,6 +596,31 @@ class MainViewModel(
                     throw cancelled
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "Subscription update failed", e)
+                    toastError(R.string.toast_failure)
+                }
+            }
+        }
+    }
+
+    private fun refreshGroupUsage(subId: String) {
+        launchLoading {
+            withContext(ioDispatcher) {
+                try {
+                    if (subId.isEmpty()) {
+                        return@withContext
+                    }
+                    val item = dataSource.getSubscriptionItem(subId) ?: return@withContext
+                    val refreshed = dataSource.refreshSubscriptionUsage(SubscriptionCache(subId, item))
+                    if (refreshed) {
+                        setupGroupTab(forceRefresh = true)
+                        toast(R.string.sub_usage_refreshed)
+                    } else {
+                        toast(R.string.sub_usage_refresh_failed)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    LogUtil.e(AppConfig.TAG, "Subscription usage refresh failed", e)
                     toastError(R.string.toast_failure)
                 }
             }

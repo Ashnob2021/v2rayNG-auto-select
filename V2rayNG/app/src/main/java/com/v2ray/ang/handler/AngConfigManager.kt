@@ -499,6 +499,65 @@ object AngConfigManager {
     }
 
     /**
+     * Fetches a subscription URL and captures the account information the panel
+     * sends in the response headers. The config text is returned as-is; callers
+     * decide what to do with it. Tries through the local HTTP proxy first, then
+     * directly, exactly like a subscription update.
+     */
+    private fun fetchSubscriptionContent(it: SubscriptionCache, url: String): Pair<String, SubscriptionUsageInfo?> {
+        val userAgent = it.subscription.userAgent
+        val requestHeaders = it.subscription.requestHeaders
+        val proxyUsername = SettingsManager.getSocksUsername()
+        val proxyPassword = SettingsManager.getSocksPassword()
+
+        // Account info (traffic, expiry, support link) the panel sends in the response headers.
+        var usageInfo: SubscriptionUsageInfo? = null
+        val captureUsageInfo: (Headers) -> Unit = { headers ->
+            usageInfo = SubscriptionInfoParser.parse(
+                userInfo = headers["Subscription-Userinfo"],
+                profileTitle = headers["Profile-Title"],
+                supportUrl = headers["Support-Url"],
+                webPageUrl = headers["Profile-Web-Page-Url"],
+            )
+        }
+
+        var configText = try {
+            val httpPort = SettingsManager.getHttpPort()
+            HttpUtil.getUrlContentWithUserAgent(
+                UrlContentRequest(
+                    url = url,
+                    userAgent = userAgent,
+                    requestHeaders = requestHeaders,
+                    timeout = 15000,
+                    httpPort = httpPort,
+                    proxyUsername = proxyUsername,
+                    proxyPassword = proxyPassword
+                ),
+                captureUsageInfo
+            )
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
+            ""
+        }
+        if (configText.isEmpty()) {
+            configText = try {
+                HttpUtil.getUrlContentWithUserAgent(
+                    UrlContentRequest(
+                        url = url,
+                        userAgent = userAgent,
+                        requestHeaders = requestHeaders
+                    ),
+                    captureUsageInfo
+                )
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
+                ""
+            }
+        }
+        return configText to usageInfo
+    }
+
+    /**
      * Updates the configuration via a subscription.
      *
      * @param it The subscription item.
@@ -529,55 +588,7 @@ object AngConfigManager {
                 }
             }
             LogUtil.i(AppConfig.TAG, url)
-            val userAgent = it.subscription.userAgent
-            val requestHeaders = it.subscription.requestHeaders
-            val proxyUsername = SettingsManager.getSocksUsername()
-            val proxyPassword = SettingsManager.getSocksPassword()
-
-            // Account info (traffic, expiry, support link) the panel sends in the response headers.
-            var usageInfo: SubscriptionUsageInfo? = null
-            val captureUsageInfo: (Headers) -> Unit = { headers ->
-                usageInfo = SubscriptionInfoParser.parse(
-                    userInfo = headers["Subscription-Userinfo"],
-                    profileTitle = headers["Profile-Title"],
-                    supportUrl = headers["Support-Url"],
-                    webPageUrl = headers["Profile-Web-Page-Url"],
-                )
-            }
-
-            var configText = try {
-                val httpPort = SettingsManager.getHttpPort()
-                HttpUtil.getUrlContentWithUserAgent(
-                    UrlContentRequest(
-                        url = url,
-                        userAgent = userAgent,
-                        requestHeaders = requestHeaders,
-                        timeout = 15000,
-                        httpPort = httpPort,
-                        proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword
-                    ),
-                    captureUsageInfo
-                )
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
-                ""
-            }
-            if (configText.isEmpty()) {
-                configText = try {
-                    HttpUtil.getUrlContentWithUserAgent(
-                        UrlContentRequest(
-                            url = url,
-                            userAgent = userAgent,
-                            requestHeaders = requestHeaders
-                        ),
-                        captureUsageInfo
-                    )
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
-                    ""
-                }
-            }
+            val (configText, usageInfo) = fetchSubscriptionContent(it, url)
             if (configText.isEmpty()) {
                 return SubscriptionUpdateResult(failureCount = 1)
             }
@@ -600,6 +611,55 @@ object AngConfigManager {
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to update config via subscription", e)
             return SubscriptionUpdateResult(failureCount = 1)
+        }
+    }
+
+    /**
+     * Refreshes only the account information (traffic, expiry, support link) of
+     * a subscription, from the response headers of its URL. No config is
+     * imported, so the server list, sort order and per-config traffic are
+     * untouched. The usage comes from the headers only, so the body may be
+     * empty or unparseable — only missing headers are a failure.
+     *
+     * @return true when the panel sent usage headers and they were saved.
+     */
+    fun refreshSubscriptionUsage(it: SubscriptionCache): Boolean {
+        try {
+            // Check if disabled
+            if (!it.subscription.enabled) {
+                return false
+            }
+
+            // Validate subscription info
+            if (TextUtils.isEmpty(it.guid)
+                || TextUtils.isEmpty(it.subscription.remarks)
+                || TextUtils.isEmpty(it.subscription.url)
+            ) {
+                return false
+            }
+
+            val url = HttpUtil.toIdnUrl(it.subscription.url)
+            if (!Utils.isValidUrl(url)) {
+                return false
+            }
+            if (!it.subscription.allowInsecureUrl) {
+                if (!Utils.isValidSubUrl(url)) {
+                    return false
+                }
+            }
+            LogUtil.i(AppConfig.TAG, url)
+            val (_, usageInfo) = fetchSubscriptionContent(it, url)
+            if (usageInfo == null) {
+                return false
+            }
+            it.subscription.lastUpdated = System.currentTimeMillis()
+            it.subscription.usageInfo = usageInfo
+            MmkvManager.encodeSubscription(it.guid, it.subscription)
+            LogUtil.i(AppConfig.TAG, "Subscription usage refreshed: ${it.subscription.remarks}")
+            return true
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to refresh subscription usage", e)
+            return false
         }
     }
 

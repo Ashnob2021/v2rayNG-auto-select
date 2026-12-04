@@ -54,6 +54,7 @@ interface MainDataSource : Closeable {
 
     fun updateConfigViaSubAll(): SubscriptionUpdateResult
     fun updateConfigViaSub(subscriptionCache: SubscriptionCache): SubscriptionUpdateResult
+    fun refreshSubscriptionUsage(subscriptionCache: SubscriptionCache): Boolean
 
     fun shareNonCustomConfigsToClipboard(guids: List<String>): Int
     fun share2QRCode(guid: String): android.graphics.Bitmap?
