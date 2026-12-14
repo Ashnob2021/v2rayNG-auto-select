@@ -70,11 +70,14 @@ jobs:
 
     # patterniha/AndroidLibXrayLite has no release with Decoy222 yet
     # (latest v26.12.8), so build libv2ray.aar from the submodule with
-    # the Xray core replaced by patterniha v26.12.14 (Decoy222 merged).
-    - name: Build libv2ray (patterniha Xray-core v26.12.14)
+    # the Xray core replaced by the Decoy222 merge commit 5db20fa
+    # (patterniha/Xray-core#7). The v26.12.14 release also contains a
+    # features->app refactor that AndroidLibXrayLite does not compile
+    # against yet, so pin the merge commit until upstream adapts.
+    - name: Build libv2ray (patterniha Xray-core Decoy222 merge)
       run: |
         cd AndroidLibXrayLite
-        go mod edit -replace=github.com/xtls/xray-core=github.com/patterniha/Xray-core@68fcedf4bf6a36729d4baa030b46cc20a8201499
+        go mod edit -replace=github.com/xtls/xray-core=github.com/patterniha/Xray-core@5db20fafccfbe98c9209d330e64dbdefe3983c35
         go mod tidy -v
         go install golang.org/x/mobile/cmd/gomobile@latest
         export PATH="$(go env GOPATH)/bin:$PATH"
