@@ -105,6 +105,11 @@ data class ProfileItem(
     /** Fragment interval range in ms ("a-b") picked with
      *  [fragmentLength]; null uses Settings → Fragment. */
     var fragmentInterval: String? = null,
+
+    /** sockopt.dialMode for THIS profile (patterniha core), e.g.
+     *  "Decoy222.auto.hcaptcha.com" or "oob.0". Null/blank writes no
+     *  dialMode; existing profiles decode as null. */
+    var dialMode: String? = null,
 ) {
 
     companion object {

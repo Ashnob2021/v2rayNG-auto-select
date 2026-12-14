@@ -47,6 +47,7 @@ class ServerUiState(
     path: String = "",
     xhttpExtra: String = "",
     finalMask: String = "",
+    dialMode: String = "",
     seed: String = "",
     kcpMtu: String = "",
     kcpTti: String = "",
@@ -96,6 +97,7 @@ class ServerUiState(
     var path by mutableStateOf(path)
     var xhttpExtra by mutableStateOf(xhttpExtra)
     var finalMask by mutableStateOf(finalMask)
+    var dialMode by mutableStateOf(dialMode)
     var seed by mutableStateOf(seed)
     var kcpMtu by mutableStateOf(kcpMtu)
     var kcpTti by mutableStateOf(kcpTti)
@@ -166,6 +168,7 @@ class ServerUiState(
             path = path,
             xhttpExtra = xhttpExtra.nullIfBlank(),
             finalMask = finalMask.nullIfBlank(),
+            dialMode = dialMode.nullIfBlank(),
             seed = seed.nullIfBlank(),
             kcpMtu = kcpMtu.toIntOrNull(),
             kcpTti = kcpTti.toIntOrNull(),
@@ -224,6 +227,7 @@ class ServerUiState(
                 path = initialConfig.path ?: "",
                 xhttpExtra = initialConfig.xhttpExtra ?: "",
                 finalMask = initialConfig.finalMask ?: "",
+                dialMode = initialConfig.dialMode ?: "",
                 seed = initialConfig.seed ?: "",
                 kcpMtu = initialConfig.kcpMtu?.toString() ?: "",
                 kcpTti = initialConfig.kcpTti?.toString() ?: "",

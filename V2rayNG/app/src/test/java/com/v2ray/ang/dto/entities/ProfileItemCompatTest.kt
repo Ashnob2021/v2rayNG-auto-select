@@ -58,6 +58,21 @@ class ProfileItemCompatTest {
     }
 
     @Test
+    fun `profile json without dialMode decodes to null and dialMode round trips`() {
+        val old = JsonUtil.fromJson(
+            """{"configType":"VLESS","server":"example.com","serverPort":"443"}""",
+            ProfileItem::class.java
+        )
+        assertNull(old!!.dialMode)
+        val profile = JsonUtil.fromJson(
+            """{"configType":"VLESS","dialMode":"Decoy222.auto.hcaptcha.com"}""",
+            ProfileItem::class.java
+        )
+        val reparsed = JsonUtil.fromJson(JsonUtil.toJson(profile), ProfileItem::class.java)
+        assertEquals("Decoy222.auto.hcaptcha.com", reparsed!!.dialMode)
+    }
+
+    @Test
     fun `profile json with fragmentEnabled round trips`() {
         val profile = JsonUtil.fromJson(
             """{"configType":"TROJAN","fragmentEnabled":true}""",

@@ -558,6 +558,13 @@ object CoreOutboundBuilder {
      * @param sniExt An external SNI value to use if the profile doesn't specify one
      */
     fun populateTlsSettings(streamSettings: OutboundBean.StreamSettingsBean, profileItem: ProfileItem, sniExt: String?) {
+        // dialMode is independent of TLS security: write it before the
+        // no-security early return below.
+        profileItem.dialMode?.trim()?.takeIf { it.isNotEmpty() }?.let { mode ->
+            val sockopt = streamSettings.sockopt
+                ?: OutboundBean.StreamSettingsBean.SockoptBean().also { streamSettings.sockopt = it }
+            sockopt.dialMode = mode
+        }
         val streamSecurity = profileItem.security.orEmpty()
         val allowInsecure = profileItem.insecure == true && profileItem.pinnedCA256.isNullOrEmpty()
         val sni = if (profileItem.sni.isNullOrEmpty()) {
