@@ -66,7 +66,7 @@ jobs:
     - name: Setup Go
       uses: actions/setup-go@v5
       with:
-        go-version: 'stable'
+        go-version-file: AndroidLibXrayLite/go.mod
 
     # patterniha/AndroidLibXrayLite has no release with Decoy222 yet
     # (latest v26.12.8), so build libv2ray.aar from the submodule with
