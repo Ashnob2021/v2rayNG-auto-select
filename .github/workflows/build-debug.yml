@@ -74,7 +74,7 @@ jobs:
     - name: Build libv2ray (patterniha Xray-core v26.12.14)
       run: |
         cd AndroidLibXrayLite
-        go mod edit -replace=github.com/xtls/xray-core=github.com/patterniha/Xray-core@v26.12.14
+        go mod edit -replace=github.com/xtls/xray-core=github.com/patterniha/Xray-core@68fcedf4bf6a36729d4baa030b46cc20a8201499
         go mod tidy -v
         go install golang.org/x/mobile/cmd/gomobile@latest
         export PATH="$(go env GOPATH)/bin:$PATH"
