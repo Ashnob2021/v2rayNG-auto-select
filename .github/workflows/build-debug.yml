@@ -79,7 +79,7 @@ jobs:
         cd AndroidLibXrayLite
         go mod edit -replace=github.com/xtls/xray-core=github.com/patterniha/Xray-core@5db20fafccfbe98c9209d330e64dbdefe3983c35
         go mod tidy -v
-        go install golang.org/x/mobile/cmd/gomobile@latest
+        go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261011034528-197770444867 # pinned: same x/mobile as AndroidLibXrayLite go.mod
         export PATH="$(go env GOPATH)/bin:$PATH"
         gomobile init
         mkdir -p ../V2rayNG/app/libs
