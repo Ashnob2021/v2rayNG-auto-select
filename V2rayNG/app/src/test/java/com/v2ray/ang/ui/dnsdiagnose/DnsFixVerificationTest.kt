@@ -54,6 +54,31 @@ class DnsFixVerificationTest {
     }
 
     @Test
+    fun `hostname doh config with bootstrap hosts is verified`() {
+        assertTrue(
+            isDirectDohAppliedInConfig(
+                config(
+                    servers = """{"address": "https://doh.dns4all.eu/dns-query", "domains": ["full:example.org"], "tag": "direct-doh"}""",
+                    hosts = """{"doh.dns4all.eu": ["194.0.5.3"]}"""
+                ),
+                "example.org"
+            )
+        )
+    }
+
+    @Test
+    fun `hostname doh config without bootstrap hosts is not verified`() {
+        assertFalse(
+            isDirectDohAppliedInConfig(
+                config(
+                    servers = """{"address": "https://doh.dns4all.eu/dns-query", "domains": ["full:example.org"], "tag": "direct-doh"}"""
+                ),
+                "example.org"
+            )
+        )
+    }
+
+    @Test
     fun `domain match is case insensitive`() {
         assertTrue(isDirectDohAppliedInConfig(config(outboundAddress = "Example.Org"), "EXAMPLE.ORG"))
     }

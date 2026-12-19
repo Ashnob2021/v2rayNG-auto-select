@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
@@ -172,9 +173,13 @@ private fun AppliedChangesDialog(
 ) {
     val lines = appliedFixes(profile).map { fix ->
         when (fix) {
-            is AppliedFix.DirectDoh -> fix.preferred?.let {
-                stringResource(R.string.applied_changes_doh_preferred, it)
-            } ?: stringResource(R.string.applied_changes_doh)
+            is AppliedFix.DirectDoh -> stringResource(
+                R.string.applied_changes_doh_preferred,
+                // No stored preferred (applied before one was recorded):
+                // name the endpoint the generated config tries first
+                // instead of a bare "on".
+                fix.preferred ?: AppConfig.orderedDirectDohAddresses(emptyList()).first()
+            )
             AppliedFix.SniCaseMixed -> stringResource(R.string.applied_changes_sni_case)
             is AppliedFix.Fragment -> if (fix.length != null && fix.interval != null) {
                 stringResource(R.string.applied_changes_fragment_values, fix.length, fix.interval)

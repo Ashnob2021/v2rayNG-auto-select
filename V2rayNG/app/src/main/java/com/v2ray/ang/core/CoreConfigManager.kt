@@ -893,6 +893,12 @@ object CoreConfigManager {
         val domesticDns = SettingsManager.getDomesticDnsServers()
 
         val hosts = buildDnsHostsFromRoutingRules(configContext)
+        if (directDohDomains.isNotEmpty()) {
+            // Pin the hostname DoH endpoints to their bootstrap IPs so
+            // the core reaches them without the system DNS, which may
+            // be the poisoned resolver the fix exists to bypass.
+            hosts.putAll(AppConfig.directDohBootstrapHosts())
+        }
         val cnDomesticDnsTags = buildDnsCnModeFromRoutingRules(configContext, servers, domesticDns)
         val domesticDnsTags = buildDnsFromRoutingRules(
             configContext = configContext,
@@ -1115,7 +1121,7 @@ object CoreConfigManager {
      * flagged profile in resolved order, deduplicated. The generated
      * config writes them first (see AppConfig.orderedDirectDohAddresses).
      * A profile whose diagnose found no answering endpoint contributes
-     * nothing; an endpoint outside DIRECT_DOH_ADDRESSES is dropped.
+     * nothing; an endpoint the fix may not write is dropped.
      */
     private fun collectDirectDohPreferred(configContext: CoreConfigContext): List<String> {
         val preferred = mutableListOf<String>()
@@ -1125,7 +1131,7 @@ object CoreConfigManager {
         for (profile in profiles) {
             if (!profile.directDohEnabled) continue
             val endpoint = profile.directDohPreferred?.trim().orEmpty()
-            if (endpoint.isNotEmpty() && endpoint in AppConfig.DIRECT_DOH_ADDRESSES && endpoint !in preferred) {
+            if (endpoint.isNotEmpty() && AppConfig.isDirectDohAddress(endpoint) && endpoint !in preferred) {
                 preferred.add(endpoint)
             }
         }

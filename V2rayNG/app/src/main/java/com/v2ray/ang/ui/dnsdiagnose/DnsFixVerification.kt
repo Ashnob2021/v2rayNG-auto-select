@@ -21,19 +21,28 @@ fun isDirectDohAppliedInConfig(configJson: String?, domain: String): Boolean {
         val root = JsonParser.parseString(configJson).asJsonObject
         val dns = root.get("dns")?.takeIf { it.isJsonObject }?.asJsonObject ?: return false
 
+        val hosts = dns.get("hosts")?.takeIf { it.isJsonObject }?.asJsonObject
         val servers = dns.get("servers")?.takeIf { it.isJsonArray }?.asJsonArray ?: return false
         val hasDirectDohServer = servers.any { server ->
             if (!server.isJsonObject) return@any false
             val obj = server.asJsonObject
             if (obj.get("tag")?.takeIf { it.isJsonPrimitive }?.asString != AppConfig.TAG_DIRECT_DOH) return@any false
             val address = obj.get("address")?.takeIf { it.isJsonPrimitive }?.asString ?: return@any false
-            if (address !in AppConfig.DIRECT_DOH_ADDRESSES) return@any false
+            if (!AppConfig.isDirectDohAddress(address)) return@any false
+            // A hostname endpoint only counts with its bootstrap hosts
+            // entry; without it the core would resolve the endpoint
+            // through the possibly poisoned system DNS.
+            val bootstrap = AppConfig.DIRECT_DOH_HOSTNAME_BOOTSTRAP[address]
+            if (bootstrap != null) {
+                val host = address.substringAfter("://").substringBefore('/').substringBefore(':')
+                val pinned = hosts?.entrySet()?.any { it.key.lowercase() == host.lowercase() } == true
+                if (!pinned) return@any false
+            }
             val domains = obj.get("domains")?.takeIf { it.isJsonArray }?.asJsonArray ?: return@any false
             domains.any { it.isJsonPrimitive && it.asString.lowercase() == "full:$domainLower" }
         }
         if (!hasDirectDohServer) return false
 
-        val hosts = dns.get("hosts")?.takeIf { it.isJsonObject }?.asJsonObject
         if (hosts != null && hosts.entrySet().any { it.key.lowercase() == domainLower }) return false
 
         val outbounds = root.get("outbounds")?.takeIf { it.isJsonArray }?.asJsonArray ?: return false

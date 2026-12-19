@@ -207,12 +207,25 @@ class DnsVerdictTest {
     }
 
     @Test
-    fun `hostname doh answer does not count as preferred`() {
+    fun `hostname doh answer counts as preferred`() {
         val results = listOf(
             failed(DnsResolver.DOH_1_1_1_1, ProbeError.NETWORK),
             ok(DnsResolver.DOH_CLOUDFLARE, "93.184.216.34"),
         )
-        assertEquals(null, preferredDohAddress(results))
+        assertEquals("https://cloudflare-dns.com/dns-query", preferredDohAddress(results))
+    }
+
+    @Test
+    fun `only dns4all answering makes it the preferred endpoint`() {
+        // The user's 2026-12-20 network: all IP DoHs timed out, only
+        // doh.dns4all.eu answered with the real address.
+        val results = listOf(
+            ok(DnsResolver.SYSTEM, "10.10.34.35"),
+            failed(DnsResolver.DOH_1_1_1_1, ProbeError.TIMEOUT),
+            failed(DnsResolver.DOH_8_8_8_8, ProbeError.TIMEOUT),
+            DnsProbeResult(DnsResolver.DOH_DNS4ALL, listOf("13.63.176.250"), 513L, null),
+        )
+        assertEquals("https://doh.dns4all.eu/dns-query", preferredDohAddress(results))
     }
 
     @Test

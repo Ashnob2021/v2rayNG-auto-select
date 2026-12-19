@@ -79,7 +79,7 @@ data class ProfileItem(
 
     /** The direct-DoH endpoint the diagnose found answering for this
      *  profile's domain on the network where the fix was applied
-     *  (a URL from AppConfig.DIRECT_DOH_ADDRESSES, or null when none
+     *  (a URL AppConfig.isDirectDohAddress accepts, or null when none
      *  answered). The generated config writes it first: the core tries
      *  the endpoints serially and each failure costs up to ~5 s, so the
      *  answering endpoint must not sit behind dead ones. */

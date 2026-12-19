@@ -183,16 +183,58 @@ object AppConfig {
         "https://101.101.101.101/dns-query",
     )
 
+    /** Hostname DoH endpoints the direct-DoH fix may also write, each
+     *  with hardcoded bootstrap IPs. The diagnose probes these too and
+     *  on some networks one of them is the ONLY resolver that answers
+     *  (2026-12-20: every IP-based endpoint timed out while
+     *  doh.dns4all.eu answered), so excluding them from Apply made the
+     *  fix write a list with no working resolver. The bootstrap IPs
+     *  go into the generated config's DNS hosts (see
+     *  [directDohBootstrapHosts]) so the core reaches the hostname
+     *  endpoint without asking the possibly poisoned system DNS.
+     *  Mirrors the hostname entries of the diagnose probe list. */
+    val DIRECT_DOH_HOSTNAME_BOOTSTRAP: Map<String, List<String>> = linkedMapOf(
+        "https://doh.dns4all.eu/dns-query" to listOf("194.0.5.3"),
+        "https://cloudflare-dns.com/dns-query" to listOf("1.1.1.1", "1.0.0.1"),
+        "https://dns.google/dns-query" to listOf("8.8.8.8", "8.8.4.4"),
+        "https://mozilla.cloudflare-dns.com/dns-query" to listOf("104.16.248.249", "104.16.249.249"),
+        "https://doh.opendns.com/dns-query" to listOf("146.112.41.2"),
+        "https://dns.adguard-dns.com/dns-query" to listOf("94.140.14.14", "94.140.15.15"),
+        "https://dns.nextdns.io/dns-query" to listOf("45.90.28.0", "45.90.30.0"),
+        "https://freedns.controld.com/p0" to listOf("76.76.2.0", "76.76.10.0"),
+        "https://doh.cleanbrowsing.org/doh/security-filter/" to listOf("185.228.168.9"),
+        "https://doh.libredns.gr/dns-query" to listOf("116.202.176.26"),
+        "https://dns.quad9.net/dns-query" to listOf("9.9.9.9", "149.112.112.112"),
+        "https://doh.mullvad.net/dns-query" to listOf("194.242.2.2"),
+    )
+
+    /** Every endpoint the direct-DoH fix may write: IP-based first,
+     *  then the hostname endpoints as last-resort fallbacks. */
+    val ALL_DIRECT_DOH_ADDRESSES: List<String> =
+        DIRECT_DOH_ADDRESSES + DIRECT_DOH_HOSTNAME_BOOTSTRAP.keys
+
+    /** True when [address] is an endpoint the direct-DoH fix may write. */
+    fun isDirectDohAddress(address: String?): Boolean =
+        address != null && address in ALL_DIRECT_DOH_ADDRESSES
+
+    /** DNS hosts entries pinning every hostname DoH endpoint to its
+     *  bootstrap IPs, for the generated config. */
+    fun directDohBootstrapHosts(): Map<String, List<String>> =
+        DIRECT_DOH_HOSTNAME_BOOTSTRAP.entries.associate { (url, ips) ->
+            url.substringAfter("://").substringBefore('/').substringBefore(':') to ips
+        }
+
     /** Orders the direct-DoH endpoints for the generated config: the
      *  endpoints the diagnose found answering on this network first
      *  (in the order given), then the rest in their standard order.
      *  The core tries them serially and each failure costs up to ~5 s,
      *  so the answering endpoint must not sit behind six dead ones —
      *  that is what made the fix fail on a network where only
-     *  208.67.222.222 answered. Unknown entries are dropped. */
+     *  208.67.222.222 answered, and again where only the hostname
+     *  endpoint doh.dns4all.eu answered. Unknown entries are dropped. */
     fun orderedDirectDohAddresses(preferred: List<String>): List<String> {
-        val known = preferred.filter { it in DIRECT_DOH_ADDRESSES }.distinct()
-        return (known + DIRECT_DOH_ADDRESSES).distinct()
+        val known = preferred.filter { isDirectDohAddress(it) }.distinct()
+        return (known + ALL_DIRECT_DOH_ADDRESSES).distinct()
     }
     const val DNS_VPN = "1.1.1.1"
     const val GEOSITE_PRIVATE = "geosite:private"

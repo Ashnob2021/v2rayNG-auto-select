@@ -66,8 +66,9 @@ enum class DnsResolver(
     // Hostname endpoints from NetDoctor, with hardcoded bootstrap IPs:
     // the TLS handshake carries the hostname as SNI and connects to a
     // bootstrap IP the filter may not have blocklisted, unlike the
-    // well-known DoH IPs. Probe-only — the direct-DoH fix is IP-based,
-    // so these cannot be ordered into it (see preferredDohAddress).
+    // well-known DoH IPs. The direct-DoH fix can apply these too,
+    // pinning the hostname via bootstrap hosts entries (see
+    // AppConfig.DIRECT_DOH_HOSTNAME_BOOTSTRAP).
     // Verified answering from outside Iran, 2026-11-29.
     DOH_DNS_GOOGLE("DoH dns.google", "https://dns.google/dns-query", listOf("8.8.8.8", "8.8.4.4")),
     DOH_MOZILLA_CF("DoH mozilla.cloudflare-dns.com", "https://mozilla.cloudflare-dns.com/dns-query", listOf("104.16.248.249", "104.16.249.249")),
@@ -82,8 +83,7 @@ enum class DnsResolver(
     // HTTP/1.1 DoH — over HTTP/2 (which OkHttp negotiates) both
     // answer with a valid DNS response (re-tested 2026-11-29).
     // doh.dns4all.eu is also the primary DoH in NetDoctor's own
-    // working fix, pinned there to 194.0.5.3. Probe-only, like the
-    // other hostname endpoints above.
+    // working fix, pinned there to 194.0.5.3.
     DOH_DNS4ALL("DoH doh.dns4all.eu", "https://doh.dns4all.eu/dns-query", listOf("194.0.5.3")),
     DOH_QUAD9_DOMAIN("DoH dns.quad9.net", "https://dns.quad9.net/dns-query", listOf("9.9.9.9", "149.112.112.112")),
     // A third hostname endpoint wrongly excluded in 88fb3d86 (plain
