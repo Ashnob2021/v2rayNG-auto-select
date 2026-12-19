@@ -192,7 +192,9 @@ object AppConfig {
      *  go into the generated config's DNS hosts (see
      *  [directDohBootstrapHosts]) so the core reaches the hostname
      *  endpoint without asking the possibly poisoned system DNS.
-     *  Mirrors the hostname entries of the diagnose probe list. */
+     *  This map is the SINGLE source: the diagnose probe enum
+     *  (DnsResolver.bootstrapIps) derives from it, so probe and fix
+     *  pin a hostname to the same IPs. */
     val DIRECT_DOH_HOSTNAME_BOOTSTRAP: Map<String, List<String>> = linkedMapOf(
         "https://doh.dns4all.eu/dns-query" to listOf("194.0.5.3"),
         "https://cloudflare-dns.com/dns-query" to listOf("1.1.1.1", "1.0.0.1"),
@@ -232,9 +234,22 @@ object AppConfig {
      *  that is what made the fix fail on a network where only
      *  208.67.222.222 answered, and again where only the hostname
      *  endpoint doh.dns4all.eu answered. Unknown entries are dropped. */
+    /** Fallbacks written after the preferred endpoint(s): a short,
+     *  operator-diverse list. Writing all ~31 known endpoints made
+     *  the core try them serially at up to ~5 s each when the
+     *  preferred one died or the network changed. */
+    val DIRECT_DOH_FALLBACKS = listOf(
+        DNS_DIRECT_DOH,
+        "https://doh.dns4all.eu/dns-query",
+        "https://8.8.8.8/dns-query",
+        "https://9.9.9.9/dns-query",
+        "https://208.67.222.222/dns-query",
+        "https://194.242.2.2/dns-query",
+    )
+
     fun orderedDirectDohAddresses(preferred: List<String>): List<String> {
         val known = preferred.filter { isDirectDohAddress(it) }.distinct()
-        return (known + ALL_DIRECT_DOH_ADDRESSES).distinct()
+        return (known + DIRECT_DOH_FALLBACKS).distinct()
     }
     const val DNS_VPN = "1.1.1.1"
     const val GEOSITE_PRIVATE = "geosite:private"

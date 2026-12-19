@@ -38,17 +38,16 @@ import kotlin.random.Random
  * the domain is unresolvable), so one answering endpoint is enough
  * to learn the real address.
  *
- * The cloudflare-dns.com row never asks the system DNS for its own
- * hostname: the system resolver may be the poisoned one under test, so
- * the hostname is resolved first through the 1.1.1.1 DoH endpoint and the
- * answer is pinned in an OkHttp [Dns] override for that host only.
+ * Hostname endpoints never ask the system DNS for their own hostname:
+ * the system resolver may be the poisoned one under test, so each is
+ * pinned to the same bootstrap IPs the direct-DoH fix writes
+ * (AppConfig.DIRECT_DOH_HOSTNAME_BOOTSTRAP).
  */
 object DnsProbe {
 
     private const val DOH_TIMEOUT_SECONDS = 5L
     private const val UDP_TIMEOUT_MS = 3000
     private const val UDP_MAX_ATTEMPTS = 2
-    private const val CLOUDFLARE_HOST = "cloudflare-dns.com"
 
     private val plainClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(DOH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -77,7 +76,7 @@ object DnsProbe {
         val doh77 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_77_88_8_8, plainClient) }
         val doh45 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_45_11_45_11, plainClient) }
         val doh101 = async(Dispatchers.IO) { probeDoh(asciiDomain, DnsResolver.DOH_101_101_101_101, plainClient) }
-        val dohCf = async(Dispatchers.IO) { probeDohCloudflare(asciiDomain) }
+        val dohCf = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_CLOUDFLARE) }
         val dohGoogle = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_DNS_GOOGLE) }
         val dohMozilla = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_MOZILLA_CF) }
         val dohOpenDns = async(Dispatchers.IO) { probeDohBootstrap(asciiDomain, DnsResolver.DOH_OPENDNS) }
@@ -168,27 +167,6 @@ object DnsProbe {
         }
     }
 
-    private fun probeDohCloudflare(domain: String): DnsProbeResult {
-        val bootstrap = probeDoh(CLOUDFLARE_HOST, DnsResolver.DOH_1_1_1_1, plainClient)
-        val bootstrapIps = bootstrap.ips
-        if (bootstrapIps.isNullOrEmpty()) {
-            return DnsProbeResult(
-                DnsResolver.DOH_CLOUDFLARE,
-                null,
-                null,
-                bootstrap.error ?: ProbeError.NETWORK
-            )
-        }
-        val bootstrapDns = Dns { hostname ->
-            if (hostname == CLOUDFLARE_HOST) {
-                bootstrapIps.map { InetAddress.getByName(it) }
-            } else {
-                Dns.SYSTEM.lookup(hostname)
-            }
-        }
-        val client = plainClient.newBuilder().dns(bootstrapDns).build()
-        return probeDoh(domain, DnsResolver.DOH_CLOUDFLARE, client)
-    }
 
     /**
      * A hostname DoH endpoint pinned to its hardcoded bootstrap IPs

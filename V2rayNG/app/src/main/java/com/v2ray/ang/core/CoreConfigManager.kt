@@ -897,7 +897,7 @@ object CoreConfigManager {
             // Pin the hostname DoH endpoints to their bootstrap IPs so
             // the core reaches them without the system DNS, which may
             // be the poisoned resolver the fix exists to bypass.
-            hosts.putAll(AppConfig.directDohBootstrapHosts())
+            AppConfig.directDohBootstrapHosts().forEach { (host, ips) -> hosts.putIfAbsent(host, ips) }
         }
         val cnDomesticDnsTags = buildDnsCnModeFromRoutingRules(configContext, servers, domesticDns)
         val domesticDnsTags = buildDnsFromRoutingRules(

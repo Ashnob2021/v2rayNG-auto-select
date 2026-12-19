@@ -12,12 +12,9 @@ class AppConfigTest {
             listOf("https://208.67.222.222/dns-query")
         )
         assertEquals("https://208.67.222.222/dns-query", ordered.first())
-        assertEquals(AppConfig.ALL_DIRECT_DOH_ADDRESSES.size, ordered.size)
-        assertEquals(AppConfig.ALL_DIRECT_DOH_ADDRESSES.toSet(), ordered.toSet())
-        assertEquals(
-            AppConfig.ALL_DIRECT_DOH_ADDRESSES.filter { it != "https://208.67.222.222/dns-query" },
-            ordered.drop(1)
-        )
+        // Preferred + short fallback list, not all ~31 endpoints.
+        assertEquals(AppConfig.DIRECT_DOH_FALLBACKS.size, ordered.size)
+        assertEquals(AppConfig.DIRECT_DOH_FALLBACKS.toSet(), ordered.toSet())
     }
 
     @Test
@@ -25,7 +22,7 @@ class AppConfigTest {
         val ordered = AppConfig.orderedDirectDohAddresses(
             listOf("https://unknown.example/dns-query")
         )
-        assertEquals(AppConfig.ALL_DIRECT_DOH_ADDRESSES, ordered)
+        assertEquals(AppConfig.DIRECT_DOH_FALLBACKS, ordered)
     }
 
     @Test
@@ -37,7 +34,7 @@ class AppConfigTest {
             listOf("https://doh.dns4all.eu/dns-query")
         )
         assertEquals("https://doh.dns4all.eu/dns-query", ordered.first())
-        assertEquals(AppConfig.ALL_DIRECT_DOH_ADDRESSES.toSet(), ordered.toSet())
+        assertEquals(AppConfig.DIRECT_DOH_FALLBACKS.toSet(), ordered.toSet())
     }
 
     @Test
@@ -50,7 +47,7 @@ class AppConfigTest {
     @Test
     fun `empty preferred keeps standard order`() {
         assertEquals(
-            AppConfig.ALL_DIRECT_DOH_ADDRESSES,
+            AppConfig.DIRECT_DOH_FALLBACKS,
             AppConfig.orderedDirectDohAddresses(emptyList())
         )
     }
@@ -61,6 +58,6 @@ class AppConfigTest {
             listOf("https://208.67.222.222/dns-query", "https://208.67.222.222/dns-query")
         )
         assertEquals(1, ordered.count { it == "https://208.67.222.222/dns-query" })
-        assertTrue(ordered.size == AppConfig.ALL_DIRECT_DOH_ADDRESSES.size)
+        assertTrue(ordered.size == AppConfig.DIRECT_DOH_FALLBACKS.size)
     }
 }

@@ -25,6 +25,7 @@ class DnsResolverTest {
         DnsResolver.DOH_DNS4ALL,
         DnsResolver.DOH_QUAD9_DOMAIN,
         DnsResolver.DOH_MULLVAD_DOMAIN,
+        DnsResolver.DOH_CLOUDFLARE,
     )
 
     @Test
@@ -51,12 +52,12 @@ class DnsResolverTest {
     }
 
     @Test
-    fun cloudflareIsTheOnlyHostnameResolverWithoutBootstrap() {
-        // cloudflare-dns.com resolves its hostname through the 1.1.1.1
-        // DoH endpoint first (probeDohCloudflare); every other
-        // hostname endpoint pins hardcoded bootstrap IPs.
+    fun everyHostnameResolverHasBootstrap() {
+        // Single source in AppConfig: probe and fix pin the same IPs,
+        // cloudflare-dns.com included.
         val withoutBootstrap = DnsResolver.entries
             .filter { it.dohUrl != null && !ipv4.matches(it.hostName) && it.bootstrapIps.isEmpty() }
-        assertEquals(listOf(DnsResolver.DOH_CLOUDFLARE), withoutBootstrap)
+        assertEquals(emptyList<DnsResolver>(), withoutBootstrap)
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), DnsResolver.DOH_CLOUDFLARE.bootstrapIps)
     }
 }
