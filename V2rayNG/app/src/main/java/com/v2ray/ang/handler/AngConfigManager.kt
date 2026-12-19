@@ -295,8 +295,9 @@ object AngConfigManager {
     }
 
     /** Copies user-applied local fixes from the stored profile onto its
-     *  freshly parsed replacement. Subscription payloads never carry
-     *  these fields, so the local values always win. */
+     *  freshly parsed replacement. Only dialMode can arrive in the
+     *  subscription link; when the panel supplies it, that value wins
+     *  and the local one is kept only as a fallback. */
     internal fun copyLocalFixes(from: ProfileItem, to: ProfileItem) {
         to.directDohEnabled = from.directDohEnabled
         to.directDohPreferred = from.directDohPreferred
@@ -304,7 +305,7 @@ object AngConfigManager {
         to.fragmentEnabled = from.fragmentEnabled
         to.fragmentLength = from.fragmentLength
         to.fragmentInterval = from.fragmentInterval
-        to.dialMode = from.dialMode
+        to.dialMode = to.dialMode ?: from.dialMode
     }
 
     /**

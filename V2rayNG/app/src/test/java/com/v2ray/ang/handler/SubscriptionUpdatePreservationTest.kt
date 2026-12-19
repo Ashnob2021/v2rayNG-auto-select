@@ -133,6 +133,24 @@ class SubscriptionUpdatePreservationTest {
     }
 
     @Test
+    fun assignStableGuidsPanelDialModeWinsOverLocal() {
+        val stored = vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha").apply {
+            dialMode = "Decoy222.auto.grok.com"
+        }
+        seedProfiles(SUB_ID, mapOf("guid-a" to stored))
+
+        val assigned = AngConfigManager.assignStableGuids(
+            listOf(AngConfigManager.ParsedProfile(
+                vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha").apply {
+                    dialMode = "Decoy222.auto.aparat.com"
+                })),
+            SUB_ID,
+        )
+
+        assertEquals("Decoy222.auto.aparat.com", assigned.getValue("guid-a").profile.dialMode)
+    }
+
+    @Test
     fun assignStableGuidsGivesFreshGuidToDuplicateMatch() {
         seedProfiles(
             SUB_ID,
