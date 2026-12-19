@@ -37,9 +37,27 @@ object CoreOutboundBuilder {
         }
 
         outbound ?: return null
+        applyDialMode(outbound, profileItem)
         val ret = updateOutboundWithGlobalSettings(outbound)
         if (!ret) return null
         return outbound
+    }
+
+    /** Writes sockopt.dialMode (patterniha core) for every TCP-capable
+     *  protocol, independent of TLS security. UDP protocols
+     *  (WireGuard, Hysteria2) have no TCP dial to shape, so a stored
+     *  dialMode is not written for them. */
+    private fun applyDialMode(outbound: OutboundBean, profileItem: ProfileItem) {
+        if (profileItem.configType == EConfigType.WIREGUARD ||
+            profileItem.configType == EConfigType.HYSTERIA2 ||
+            profileItem.configType == EConfigType.HYSTERIA
+        ) return
+        val mode = profileItem.dialMode?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val streamSettings = outbound.streamSettings
+            ?: OutboundBean.StreamSettingsBean().also { outbound.streamSettings = it }
+        val sockopt = streamSettings.sockopt
+            ?: OutboundBean.StreamSettingsBean.SockoptBean().also { streamSettings.sockopt = it }
+        sockopt.dialMode = mode
     }
 
     /** Applies global outbound options (mux, protocol-specific tweaks, etc.). */
@@ -558,13 +576,8 @@ object CoreOutboundBuilder {
      * @param sniExt An external SNI value to use if the profile doesn't specify one
      */
     fun populateTlsSettings(streamSettings: OutboundBean.StreamSettingsBean, profileItem: ProfileItem, sniExt: String?) {
-        // dialMode is independent of TLS security: write it before the
-        // no-security early return below.
-        profileItem.dialMode?.trim()?.takeIf { it.isNotEmpty() }?.let { mode ->
-            val sockopt = streamSettings.sockopt
-                ?: OutboundBean.StreamSettingsBean.SockoptBean().also { streamSettings.sockopt = it }
-            sockopt.dialMode = mode
-        }
+        // dialMode is written in convert()/applyDialMode, not here:
+        // it is independent of TLS and of the protocol builder.
         val streamSecurity = profileItem.security.orEmpty()
         val allowInsecure = profileItem.insecure == true && profileItem.pinnedCA256.isNullOrEmpty()
         val sni = if (profileItem.sni.isNullOrEmpty()) {

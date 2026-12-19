@@ -18,5 +18,6 @@ data class VmessQRCode(
     var fp: String = "",
     var insecure: String = "",
     var vcn: String = "",
-    var pcs: String = ""
+    var pcs: String = "",
+    var dialMode: String = ""
 )

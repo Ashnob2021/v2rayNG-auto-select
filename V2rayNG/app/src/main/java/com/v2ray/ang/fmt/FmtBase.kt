@@ -91,6 +91,7 @@ open class FmtBase {
         config.spiderX = queryParam["spx"]
         config.mldsa65Verify = queryParam["pqv"]
         config.flow = queryParam["flow"]
+        config.dialMode = queryParam["dialMode"]
     }
 
     /**
@@ -113,6 +114,8 @@ open class FmtBase {
         config.spiderX?.nullIfBlank()?.let { dicQuery["spx"] = it }
         config.mldsa65Verify?.nullIfBlank()?.let { dicQuery["pqv"] = it }
         config.flow?.nullIfBlank()?.let { dicQuery["flow"] = it }
+        // Unknown query params are ignored by other clients.
+        config.dialMode?.nullIfBlank()?.let { dicQuery["dialMode"] = it }
         config.finalMask?.nullIfBlank()?.let { dicQuery["fm"] = it }
         config.kcpMtu?.let { dicQuery["mtu"] = it.toString() }
         config.kcpTti?.let { dicQuery["tti"] = it.toString() }
