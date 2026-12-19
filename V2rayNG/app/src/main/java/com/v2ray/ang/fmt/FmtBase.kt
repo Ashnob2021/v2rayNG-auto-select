@@ -91,7 +91,7 @@ open class FmtBase {
         config.spiderX = queryParam["spx"]
         config.mldsa65Verify = queryParam["pqv"]
         config.flow = queryParam["flow"]
-        config.dialMode = queryParam["dialMode"]
+        config.dialMode = queryParam["dialMode"]?.nullIfBlank()
     }
 
     /**

@@ -89,7 +89,7 @@ object VmessFmt : FmtBase() {
         }
         config.verifyPeerCertByName = vmessQRCode.vcn
         config.pinnedCA256 = vmessQRCode.pcs
-        config.dialMode = vmessQRCode.dialMode?.takeIf { it.isNotEmpty() }
+        config.dialMode = vmessQRCode.dialMode?.nullIfBlank()
 
         return config
     }
