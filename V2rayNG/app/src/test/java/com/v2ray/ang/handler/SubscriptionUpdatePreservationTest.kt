@@ -104,6 +104,35 @@ class SubscriptionUpdatePreservationTest {
     }
 
     @Test
+    fun assignStableGuidsPreservesLocalFixesOnUpdate() {
+        val stored = vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha").apply {
+            directDohEnabled = true
+            directDohPreferred = "https://doh.dns4all.eu/dns-query"
+            sniCaseMixed = true
+            fragmentEnabled = true
+            fragmentLength = "1-3"
+            fragmentInterval = "10-20"
+            dialMode = "Decoy222.auto.grok.com"
+        }
+        seedProfiles(SUB_ID, mapOf("guid-a" to stored))
+
+        val assigned = AngConfigManager.assignStableGuids(
+            listOf(AngConfigManager.ParsedProfile(
+                vlessProfile("Alpha", "alpha.example.com", password = "uuid-alpha"))),
+            SUB_ID,
+        )
+
+        val updated = assigned.getValue("guid-a").profile
+        assertTrue(updated.directDohEnabled)
+        assertEquals("https://doh.dns4all.eu/dns-query", updated.directDohPreferred)
+        assertTrue(updated.sniCaseMixed)
+        assertTrue(updated.fragmentEnabled)
+        assertEquals("1-3", updated.fragmentLength)
+        assertEquals("10-20", updated.fragmentInterval)
+        assertEquals("Decoy222.auto.grok.com", updated.dialMode)
+    }
+
+    @Test
     fun assignStableGuidsGivesFreshGuidToDuplicateMatch() {
         seedProfiles(
             SUB_ID,

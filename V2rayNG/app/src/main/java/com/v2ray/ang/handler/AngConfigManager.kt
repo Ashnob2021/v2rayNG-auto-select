@@ -294,6 +294,19 @@ object AngConfigManager {
         return 0
     }
 
+    /** Copies user-applied local fixes from the stored profile onto its
+     *  freshly parsed replacement. Subscription payloads never carry
+     *  these fields, so the local values always win. */
+    internal fun copyLocalFixes(from: ProfileItem, to: ProfileItem) {
+        to.directDohEnabled = from.directDohEnabled
+        to.directDohPreferred = from.directDohPreferred
+        to.sniCaseMixed = from.sniCaseMixed
+        to.fragmentEnabled = from.fragmentEnabled
+        to.fragmentLength = from.fragmentLength
+        to.fragmentInterval = from.fragmentInterval
+        to.dialMode = from.dialMode
+    }
+
     /**
      * Assigns a GUID to each parsed profile, reusing the GUID of an existing
      * profile of the same subscription when the parsed config is the same one
@@ -309,20 +322,24 @@ object AngConfigManager {
         configs: List<ParsedProfile>,
         subid: String,
     ): LinkedHashMap<String, ParsedProfile> {
-        val existingGuidByKey = buildMap {
+        val existingByKey = buildMap {
             MmkvManager.decodeServerList(subid).forEach { guid ->
                 val existing = MmkvManager.decodeServerConfig(guid) ?: return@forEach
                 ProfileReplacement.matchKey(existing)?.let { key ->
-                    putIfAbsent(key, guid)
+                    putIfAbsent(key, guid to existing)
                 }
             }
         }
 
         val keyToParsed = linkedMapOf<String, ParsedProfile>()
         configs.forEach { parsed ->
-            val reusedGuid = ProfileReplacement.matchKey(parsed.profile)
-                ?.let { existingGuidByKey[it] }
+            val matched = ProfileReplacement.matchKey(parsed.profile)
+                ?.let { existingByKey[it] }
+            val reusedGuid = matched?.first
             val guid = if (reusedGuid != null && reusedGuid !in keyToParsed) {
+                // Local fixes the subscription never supplies must survive
+                // the update; the freshly parsed profile would reset them.
+                copyLocalFixes(from = matched.second, to = parsed.profile)
                 reusedGuid
             } else {
                 Utils.getUuid()
@@ -513,12 +530,14 @@ object AngConfigManager {
         // Account info (traffic, expiry, support link) the panel sends in the response headers.
         var usageInfo: SubscriptionUsageInfo? = null
         val captureUsageInfo: (Headers) -> Unit = { headers ->
-            usageInfo = SubscriptionInfoParser.parse(
+            // Only a non-null parse replaces: the fallback request must
+            // not erase usage headers the first response already gave.
+            SubscriptionInfoParser.parse(
                 userInfo = headers["Subscription-Userinfo"],
                 profileTitle = headers["Profile-Title"],
                 supportUrl = headers["Support-Url"],
                 webPageUrl = headers["Profile-Web-Page-Url"],
-            )
+            )?.let { usageInfo = it }
         }
 
         var configText = try {
@@ -652,7 +671,8 @@ object AngConfigManager {
             if (usageInfo == null) {
                 return false
             }
-            it.subscription.lastUpdated = System.currentTimeMillis()
+            // lastUpdated means "configs last updated" and drives the
+            // auto-update schedule; a usage refresh must not touch it.
             it.subscription.usageInfo = usageInfo
             MmkvManager.encodeSubscription(it.guid, it.subscription)
             LogUtil.i(AppConfig.TAG, "Subscription usage refreshed: ${it.subscription.remarks}")
