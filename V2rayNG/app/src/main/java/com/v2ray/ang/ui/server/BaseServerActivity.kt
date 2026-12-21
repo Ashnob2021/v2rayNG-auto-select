@@ -430,7 +430,17 @@ abstract class BaseServerActivity : BaseComponentActivity() {
 
     protected fun saveServer(state: ServerUiState): Boolean {
         if (!validateBasicConfig(state)) return false
-        val config = state.toProfileItem(initialConfig)
+        // Diagnose opened from this editor writes its fixes (direct
+        // DoH, SNI case, fragment) straight to storage. Saving from
+        // the stale initialConfig copy would silently undo them, so
+        // reload the stored profile as the base: editor fields still
+        // win, applied fixes survive.
+        val baseConfig = if (editGuid.isNotEmpty()) {
+            MmkvManager.decodeServerConfig(editGuid) ?: initialConfig
+        } else {
+            initialConfig
+        }
+        val config = state.toProfileItem(baseConfig)
         if (!validateCommonConfig(state, config)) return false
         if (!validateProtocolConfig(config)) return false
 
