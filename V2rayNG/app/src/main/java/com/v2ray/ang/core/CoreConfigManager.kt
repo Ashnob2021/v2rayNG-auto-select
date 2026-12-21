@@ -449,9 +449,11 @@ object CoreConfigManager {
     private fun postProcessForSpeedtest(v2rayConfig: V2rayConfig) {
         v2rayConfig.log.loglevel = MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL) ?: "warning"
         v2rayConfig.inbounds.clear()
-        v2rayConfig.routing.rules.clear()
-        v2rayConfig.dns = null
-        v2rayConfig.fakedns = null
+        // DNS, routing and fakedns stay exactly as the real connection
+        // builds them: clearing them dropped the direct-DoH fix (its
+        // DNS entries, bootstrap hosts and direct routing rule), so a
+        // profile that connects in real use could fail the core test
+        // on a poisoned resolver and be auto-removed as invalid.
         v2rayConfig.stats = null
         v2rayConfig.policy = null
         v2rayConfig.outbounds.forEach { key -> key.mux = null }
