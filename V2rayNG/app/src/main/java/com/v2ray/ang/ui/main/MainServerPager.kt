@@ -1,7 +1,7 @@
 package com.v2ray.ang.ui.main
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -364,10 +364,10 @@ private fun ServerListItem(
                     stateDescription = selectedStateDescription
                 }
             }
-            .combinedClickable(
-                onClick = { actions.select(row.guid) },
-                onLongClick = { actions.more(row.guid, row.profile) },
-            )
+            // Plain click only: long-press belongs to drag-to-reorder
+            // (ReorderableListItem's drag handle), like upstream. The
+            // more menu (Diagnose etc.) opens from the ⋮ button.
+            .clickable { actions.select(row.guid) }
     ) {
         Box(
             Modifier
@@ -436,6 +436,13 @@ private fun ServerListItem(
                         Icon(
                             painterResource(R.drawable.ic_delete_24dp),
                             stringResource(R.string.acc_delete),
+                            Modifier.size(24.dp)
+                        )
+                    }
+                    IconButton(onClick = { actions.more(row.guid, row.profile) }, Modifier.size(36.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_more_vert_24dp),
+                            stringResource(R.string.acc_more),
                             Modifier.size(24.dp)
                         )
                     }
