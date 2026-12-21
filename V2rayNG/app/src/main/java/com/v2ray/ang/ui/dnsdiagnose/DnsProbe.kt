@@ -16,6 +16,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.SocketTimeoutException
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
@@ -190,6 +191,56 @@ object DnsProbe {
         }
         val client = plainClient.newBuilder().dns(bootstrapDns).build()
         return probeDoh(domain, resolver, client)
+    }
+
+    /**
+     * Resolve [domain] through the given direct-DoH [endpoints] (the
+     * ones the fix wrote into the generated config, answering endpoint
+     * first), racing them in parallel and returning the first
+     * plausible public IP, or null when none answers. Used by the
+     * speed-test config, whose measurement never loads the config's
+     * DNS section: without this the server domain of a direct-DoH
+     * profile resolves through the poisoned system resolver in the
+     * core test and real ping, even though the real connection works.
+     * Blocking; callers run it off the main thread. Bogon answers
+     * (including the filtering sinkhole) never count: that endpoint
+     * is itself intercepted.
+     */
+    fun resolveViaDirectDoh(domain: String, endpoints: List<String>): String? {
+        val resolvers = endpoints.mapNotNull { endpoint ->
+            DnsResolver.entries.firstOrNull { it.dohUrl == endpoint }
+        }
+        if (resolvers.isEmpty()) return null
+        val asciiDomain = HttpUtil.toIdnDomain(domain.trim())
+        val pool = Executors.newFixedThreadPool(resolvers.size)
+        try {
+            val futures = resolvers.map { resolver ->
+                pool.submit<DnsProbeResult> {
+                    if (resolver.bootstrapIps.isNotEmpty()) {
+                        probeDohBootstrap(asciiDomain, resolver)
+                    } else {
+                        probeDoh(asciiDomain, resolver, plainClient)
+                    }
+                }
+            }
+            val deadline = SystemClock.elapsedRealtime() + DOH_TIMEOUT_SECONDS * 1000 + 1000
+            while (SystemClock.elapsedRealtime() < deadline) {
+                for (future in futures) {
+                    if (!future.isDone) continue
+                    val ip = try {
+                        future.get().ips.orEmpty().firstOrNull { !isBogonIp(it) }
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (ip != null) return ip
+                }
+                if (futures.all { it.isDone }) return null
+                Thread.sleep(50)
+            }
+            return null
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     private fun systemResolvers(context: Context): List<InetAddress> {

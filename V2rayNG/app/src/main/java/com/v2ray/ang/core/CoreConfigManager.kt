@@ -19,6 +19,7 @@ import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.ui.dnsdiagnose.DnsProbe
 import com.v2ray.ang.util.PackageUidResolver
 import com.v2ray.ang.util.Utils
 
@@ -58,7 +59,7 @@ object CoreConfigManager {
      *
      * The core flow is reused, then non-essential sections are removed.
      */
-    fun getV2rayConfig4Speedtest(context: Context, guid: String): ConfigResult {
+    fun getV2rayConfig4Speedtest(context: Context, guid: String, probeIp: String? = null): ConfigResult {
         try {
             val configContext = CoreConfigContextBuilder.build(context, guid)
                 ?: return ConfigResult(
@@ -70,7 +71,7 @@ object CoreConfigManager {
                 return buildV2rayCustomConfig(configContext)
             }
             val v2rayConfig = buildUnifiedConfig(configContext)
-            postProcessForSpeedtest(v2rayConfig)
+            postProcessForSpeedtest(v2rayConfig, probeIp)
 
             return toConfigResult(configContext, v2rayConfig)
         } catch (e: Exception) {
@@ -446,17 +447,100 @@ object CoreConfigManager {
     /**
      * Trim runtime sections that are not needed for latency testing.
      */
-    private fun postProcessForSpeedtest(v2rayConfig: V2rayConfig) {
+    private fun postProcessForSpeedtest(v2rayConfig: V2rayConfig, probeIp: String? = null) {
         v2rayConfig.log.loglevel = MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL) ?: "warning"
         v2rayConfig.inbounds.clear()
-        // DNS, routing and fakedns stay exactly as the real connection
-        // builds them: clearing them dropped the direct-DoH fix (its
-        // DNS entries, bootstrap hosts and direct routing rule), so a
-        // profile that connects in real use could fail the core test
-        // on a poisoned resolver and be auto-removed as invalid.
+        v2rayConfig.routing.rules.clear()
+        // The delay measurement runs in a shared core instance that only
+        // ever takes the configuration's outbounds (AndroidLibXrayLite
+        // libv2ray_delay.go: acquireDelayInstance copies only the
+        // proxyman/dispatcher/log apps and adds an empty router, never
+        // the DNS app): the DNS and routing sections of this config are
+        // never loaded there, so keeping the direct-DoH entries in them
+        // cannot make the test exercise the fix — the outbound's server
+        // domain would resolve through the (poisoned) system resolver
+        // and the test would fail for a profile that connects in real
+        // use (verified twice: db5eb450 kept the entries and the test
+        // still failed; a389551 kept the whole sections, same result).
+        // The fix is therefore exercised the only way the measurement
+        // can see it: the proxy outbound's server address is rewritten
+        // to an IP a direct-DoH endpoint answered for that domain —
+        // the diagnose probe's trusted IP when the caller passes one,
+        // otherwise resolved here through the very endpoints the fix
+        // wrote into the DNS section, in their written order. The SNI,
+        // WS Host and REALITY serverName are separate fields and stay
+        // untouched, so the handshake is the real connection's.
+        val directDohDomains = directDohDomainsOf(v2rayConfig.dns)
+        if (directDohDomains.isNotEmpty()) {
+            val endpoints = directDohEndpointsOf(v2rayConfig.dns)
+            val trusted = probeIp?.takeIf { Utils.isIpAddress(it) }
+            val ipByDomain = directDohDomains.associateWith { domain ->
+                trusted ?: DnsProbe.resolveViaDirectDoh(domain, endpoints)
+            }
+            rewriteOutboundAddressesToProbeIp(v2rayConfig.getAllProxyOutbound(), ipByDomain)
+        }
+        v2rayConfig.dns = null
+        v2rayConfig.fakedns = null
         v2rayConfig.stats = null
         v2rayConfig.policy = null
         v2rayConfig.outbounds.forEach { key -> key.mux = null }
+    }
+
+    /**
+     * The domains the direct-DoH entries of a DNS section serve,
+     * lowercased and without the "full:" prefix. Empty when the section
+     * has no such entries, i.e. when the direct-DoH fix is not on.
+     * Pure logic, covered by unit tests.
+     */
+    internal fun directDohDomainsOf(dns: V2rayConfig.DnsBean?): Set<String> {
+        return dns?.servers.orEmpty()
+            .mapNotNull { it as? V2rayConfig.DnsBean.ServersBean }
+            .filter { it.tag == AppConfig.TAG_DIRECT_DOH }
+            .flatMap { it.domains.orEmpty() }
+            .map { it.removePrefix("full:").lowercase() }
+            .toSet()
+    }
+
+    /**
+     * The direct-DoH endpoint URLs of a DNS section, in written order
+     * (the diagnose's answering endpoint first), deduplicated.
+     * Pure logic, covered by unit tests.
+     */
+    internal fun directDohEndpointsOf(dns: V2rayConfig.DnsBean?): List<String> {
+        return dns?.servers.orEmpty()
+            .mapNotNull { it as? V2rayConfig.DnsBean.ServersBean }
+            .filter { it.tag == AppConfig.TAG_DIRECT_DOH }
+            .map { it.address }
+            .distinct()
+    }
+
+    /**
+     * Rewrite the server address of every proxy outbound whose address
+     * is a direct-DoH domain to the IP a direct-DoH endpoint answered
+     * for it, so the delay measurement — which never loads the
+     * config's DNS section — dials that IP directly instead of
+     * resolving the (possibly filtered) domain through the system
+     * resolver. Only IP literals are ever written: a caller passing
+     * anything else (the 2026-11-28 attempt passed the DoH endpoint
+     * URL itself, which broke the test for a working config and was
+     * reverted in 467a773) leaves the outbound untouched. WireGuard
+     * endpoints are left alone: their address lives in the peer
+     * endpoint, not in settings. Pure decision logic, covered by
+     * unit tests; the outbound settings are mutated in place.
+     */
+    internal fun rewriteOutboundAddressesToProbeIp(
+        outbounds: List<V2rayConfig.OutboundBean>,
+        ipByDomain: Map<String, String?>,
+    ) {
+        outbounds.forEach { outbound ->
+            val address = outbound.getServerAddress() ?: return@forEach
+            if (outbound.protocol.equals(EConfigType.WIREGUARD.name, ignoreCase = true)) {
+                return@forEach
+            }
+            val ip = ipByDomain[address.lowercase()]?.takeIf { Utils.isIpAddress(it) }
+                ?: return@forEach
+            outbound.settings?.address = ip
+        }
     }
 
     /**

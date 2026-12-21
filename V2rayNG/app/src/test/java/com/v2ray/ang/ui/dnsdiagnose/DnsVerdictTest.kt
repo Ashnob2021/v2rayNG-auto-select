@@ -239,6 +239,27 @@ class DnsVerdictTest {
     }
 
     @Test
+    fun `trusted doh ip is an ip literal from doh answers only`() {
+        // Regression: preferredDohAddress returns the endpoint URL;
+        // the core test must dial an IP, never that URL.
+        val results = listOf(
+            ok(DnsResolver.SYSTEM, "10.10.34.35"),
+            DnsProbeResult(DnsResolver.DOH_8_8_8_8, listOf("10.10.34.35"), 50L, null),
+            DnsProbeResult(DnsResolver.DOH_DNS4ALL, listOf("13.63.176.250"), 513L, null),
+        )
+        assertEquals("13.63.176.250", trustedDohIp(results))
+    }
+
+    @Test
+    fun `trusted doh ip is null when only the system answered`() {
+        val results = listOf(
+            ok(DnsResolver.SYSTEM, "93.184.216.34"),
+            failed(DnsResolver.DOH_1_1_1_1, ProbeError.TIMEOUT),
+        )
+        assertEquals(null, trustedDohIp(results))
+    }
+
+    @Test
     fun `filtering sinkhole detection`() {
         assertTrue(isFilteringIp("10.10.34.35"))
         assertTrue(isFilteringIp("10.10.34.34"))

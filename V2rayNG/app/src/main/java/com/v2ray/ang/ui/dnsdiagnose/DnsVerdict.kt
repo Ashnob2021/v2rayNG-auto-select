@@ -131,6 +131,28 @@ fun preferredDohAddress(results: List<DnsProbeResult>): String? {
 }
 
 /**
+ * The IP a direct-DoH endpoint answered for the domain, for the core
+ * test to dial directly: the delay measurement never loads the
+ * config's DNS section, so the direct-DoH fix cannot take effect
+ * there and the server domain would resolve through the poisoned
+ * system resolver. Only DoH answers count — the system IP would make
+ * the test succeed for a config whose real connection fails on DNS —
+ * and only plausible public addresses: a bogon answer (including the
+ * filtering sinkhole) means that endpoint is itself intercepted.
+ * This returns an IP literal, never an endpoint URL; confusing the
+ * two is what broke the 2026-11-28 attempt (reverted in 467a773).
+ * Null when no DoH endpoint answered plausibly.
+ */
+fun trustedDohIp(results: List<DnsProbeResult>): String? {
+    return results
+        .filter { it.resolver != DnsResolver.SYSTEM }
+        .filter { it.ips.orEmpty().any { ip -> !isBogonIp(ip) } }
+        .minByOrNull { it.latencyMs ?: Long.MAX_VALUE }
+        ?.ips.orEmpty()
+        .firstOrNull { !isBogonIp(it) }
+}
+
+/**
  * True for the known filtering sinkhole addresses: when the system
  * resolver returns one of these for a public domain, the domain is
  * filtered (for example, pages.dev on Iranian networks returns

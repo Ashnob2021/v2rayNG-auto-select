@@ -7,14 +7,17 @@ package com.v2ray.ang.ui.dnsdiagnose
  * so a probe verdict never proves the config itself works — or fails.
  * The core test is the final proof.
  *
- * The test runs the speed-test config
+ * Honest limit: the test runs the speed-test config
  * ([com.v2ray.ang.core.CoreConfigManager.getV2rayConfig4Speedtest]),
- * which clears the inbounds so it can run alongside a connected core
- * but keeps DNS, routing and fakedns exactly as the real connection
- * builds them — so a profile with the direct-DoH fix applied is
- * tested with that fix, bootstrap hosts and direct routing rule
- * included. A TLS failure on such a profile is then the SNI or
- * transport, not the poisoned system resolver.
+ * and the delay measurement itself runs in a shared core instance
+ * that only ever takes the configuration's outbounds — it never
+ * loads the DNS or routing sections, so the direct-DoH entries
+ * cannot take effect there. Instead, when the fix is on, the
+ * speed-test config dials an IP a direct-DoH endpoint answered for
+ * the server domain (the probe's trusted IP here, resolved through
+ * the fix's endpoints for real ping), with SNI and REALITY
+ * serverName untouched. A TLS failure on such a profile is then
+ * the SNI or transport, not the poisoned system resolver.
  */
 sealed interface CoreTestState {
     data object Idle : CoreTestState

@@ -398,7 +398,20 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
             _uiState.update { it.copy(coreTest = CoreTestState.Testing) }
             val state = try {
                 CoreNativeManager.initCoreEnv(app)
-                val result = CoreConfigManager.getV2rayConfig4Speedtest(app, guid)
+                // The delay measurement never loads the config's DNS
+                // section (shared instance, outbounds only), so the
+                // direct-DoH fix cannot take effect there: pass the
+                // IP a DoH endpoint already answered in this diagnose
+                // round, so the speed-test config dials it directly.
+                // trustedDohIp returns an IP literal from DoH answers
+                // only — not preferredDohAddress, which is the
+                // endpoint URL and broke this in Nov 2026.
+                val probeIp = if (_uiState.value.flagOn) {
+                    trustedDohIp(_uiState.value.rows)
+                } else {
+                    null
+                }
+                val result = CoreConfigManager.getV2rayConfig4Speedtest(app, guid, probeIp)
                 if (!result.status) {
                     CoreTestState.Failed(
                         CoreTestStage.UNKNOWN,
