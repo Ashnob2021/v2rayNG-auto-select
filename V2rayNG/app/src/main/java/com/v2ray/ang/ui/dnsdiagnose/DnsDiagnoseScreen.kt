@@ -459,9 +459,25 @@ private fun CoreTestSection(state: DnsDiagnoseUiState, onAction: (DnsDiagnoseAct
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (state.verdict?.kind == DnsVerdictKind.FILTERED) {
+    // The note follows the actual state: once direct DoH is applied
+    // the speed-test config keeps the fix, so the filtered-DNS
+    // warning would be false; a TLS failure then points at the SNI.
+    val noteRes = when (
+        coreTestNoteKind(
+            directDohApplied = state.flagOn,
+            dnsFiltered = state.verdict?.kind == DnsVerdictKind.FILTERED,
+            sniFiltered = state.sniVerdict == SniVerdictKind.FILTERED,
+            fragmentEnabled = state.fragmentEnabled,
+        )
+    ) {
+        CoreTestNoteKind.NONE -> null
+        CoreTestNoteKind.DNS_FILTERED_NO_FIX -> R.string.core_test_dns_filtered_note
+        CoreTestNoteKind.DOH_APPLIED -> R.string.core_test_doh_applied_note
+        CoreTestNoteKind.DOH_APPLIED_SNI_FILTERED -> R.string.core_test_doh_applied_sni_note
+    }
+    if (noteRes != null) {
         Text(
-            text = stringResource(R.string.core_test_dns_filtered_note),
+            text = stringResource(noteRes),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -510,13 +526,6 @@ private fun CoreTestSection(state: DnsDiagnoseUiState, onAction: (DnsDiagnoseAct
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(text = stringResource(R.string.core_test_action))
-    }
-    if (state.flagOn) {
-        Text(
-            text = stringResource(R.string.core_test_no_doh_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

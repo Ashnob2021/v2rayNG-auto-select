@@ -126,4 +126,69 @@ class CoreTestTest {
         assertEquals(CoreTestStage.DNS, coreTestStageFromError("NO SUCH HOST"))
         assertEquals(CoreTestStage.TLS, coreTestStageFromError("TLS handshake failure"))
     }
+
+    @Test
+    fun `filtered dns without fix warns test cannot succeed`() {
+        assertEquals(
+            CoreTestNoteKind.DNS_FILTERED_NO_FIX,
+            coreTestNoteKind(
+                directDohApplied = false,
+                dnsFiltered = true,
+                sniFiltered = false,
+                fragmentEnabled = false,
+            )
+        )
+    }
+
+    @Test
+    fun `no fix and dns not filtered shows no note`() {
+        assertEquals(
+            CoreTestNoteKind.NONE,
+            coreTestNoteKind(
+                directDohApplied = false,
+                dnsFiltered = false,
+                sniFiltered = true,
+                fragmentEnabled = false,
+            )
+        )
+    }
+
+    @Test
+    fun `applied doh never shows filtered dns warning`() {
+        assertEquals(
+            CoreTestNoteKind.DOH_APPLIED,
+            coreTestNoteKind(
+                directDohApplied = true,
+                dnsFiltered = true,
+                sniFiltered = false,
+                fragmentEnabled = false,
+            )
+        )
+    }
+
+    @Test
+    fun `applied doh with filtered sni and no fragment blames sni not dns`() {
+        assertEquals(
+            CoreTestNoteKind.DOH_APPLIED_SNI_FILTERED,
+            coreTestNoteKind(
+                directDohApplied = true,
+                dnsFiltered = true,
+                sniFiltered = true,
+                fragmentEnabled = false,
+            )
+        )
+    }
+
+    @Test
+    fun `applied doh with fragment on shows plain applied note`() {
+        assertEquals(
+            CoreTestNoteKind.DOH_APPLIED,
+            coreTestNoteKind(
+                directDohApplied = true,
+                dnsFiltered = true,
+                sniFiltered = true,
+                fragmentEnabled = true,
+            )
+        )
+    }
 }

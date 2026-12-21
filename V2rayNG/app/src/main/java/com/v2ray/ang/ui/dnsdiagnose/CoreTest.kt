@@ -7,12 +7,14 @@ package com.v2ray.ang.ui.dnsdiagnose
  * so a probe verdict never proves the config itself works — or fails.
  * The core test is the final proof.
  *
- * Honest limit: the test runs the speed-test config
+ * The test runs the speed-test config
  * ([com.v2ray.ang.core.CoreConfigManager.getV2rayConfig4Speedtest]),
  * which clears the inbounds so it can run alongside a connected core
- * and strips the DNS section — so it does not exercise the direct-DoH
- * fix. DNS is covered by the DNS stage and the fix verification above;
- * this test proves the TLS and transport path through the core.
+ * but keeps DNS, routing and fakedns exactly as the real connection
+ * builds them — so a profile with the direct-DoH fix applied is
+ * tested with that fix, bootstrap hosts and direct routing rule
+ * included. A TLS failure on such a profile is then the SNI or
+ * transport, not the poisoned system resolver.
  */
 sealed interface CoreTestState {
     data object Idle : CoreTestState
@@ -84,4 +86,44 @@ fun coreTestStageFromError(message: String?): CoreTestStage {
 fun coreTestStateFromDelay(delayMs: Long, errorMessage: String? = null): CoreTestState {
     return if (delayMs >= 0) CoreTestState.Success(delayMs)
     else CoreTestState.Failed(coreTestStageFromError(errorMessage), errorMessage)
+}
+
+/** Which explanatory note the core-test section shows. */
+enum class CoreTestNoteKind {
+    /** No note: nothing about DNS needs explaining. */
+    NONE,
+
+    /** DNS is filtered and the direct-DoH fix is not applied: the test
+     * resolves through the filtering address and cannot succeed. */
+    DNS_FILTERED_NO_FIX,
+
+    /** Direct DoH is applied: the test resolves like the real
+     * connection, not through the filtering address. */
+    DOH_APPLIED,
+
+    /** Direct DoH is applied but the SNI is filtered and no fragment
+     * fix is on: DNS is solved, TLS may still fail on the SNI. */
+    DOH_APPLIED_SNI_FILTERED,
+}
+
+/**
+ * Pure note selection for the core-test section; covered by unit
+ * tests. The filtered-DNS warning must not show once the direct-DoH
+ * fix is applied — the speed-test config keeps the fix, so claiming
+ * the test resolves to the filtering address would be false.
+ */
+fun coreTestNoteKind(
+    directDohApplied: Boolean,
+    dnsFiltered: Boolean,
+    sniFiltered: Boolean,
+    fragmentEnabled: Boolean,
+): CoreTestNoteKind {
+    if (!directDohApplied) {
+        return if (dnsFiltered) CoreTestNoteKind.DNS_FILTERED_NO_FIX else CoreTestNoteKind.NONE
+    }
+    return if (sniFiltered && !fragmentEnabled) {
+        CoreTestNoteKind.DOH_APPLIED_SNI_FILTERED
+    } else {
+        CoreTestNoteKind.DOH_APPLIED
+    }
 }
