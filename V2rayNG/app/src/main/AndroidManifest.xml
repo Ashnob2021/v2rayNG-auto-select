@@ -321,7 +321,7 @@
         <!-- =====================Tasker===================== -->
         <activity
             android:name=".ui.shortcut.TaskerActivity"
-            android:exported="true"
+            android:exported="false"
             android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
@@ -330,7 +330,7 @@
 
         <receiver
             android:name=".receiver.TaskerReceiver"
-            android:exported="true"
+            android:exported="false"
             android:process=":daemon"
             tools:ignore="ExportedReceiver">
             <intent-filter>
