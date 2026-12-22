@@ -150,4 +150,17 @@ class CoreConfigManagerTest {
         )
         assertEquals("example.org", outbound.getServerAddress())
     }
+
+    @Test
+    fun `probe ip applies only to its own domain`() {
+        assertEquals("93.184.216.34",
+            CoreConfigManager.probeIpForDomain("example.org", "93.184.216.34", "Example.Org"))
+        // Chain domain must not inherit the diagnose profile's IP.
+        assertEquals(null,
+            CoreConfigManager.probeIpForDomain("other.org", "93.184.216.34", "example.org"))
+        assertEquals(null,
+            CoreConfigManager.probeIpForDomain("example.org", "93.184.216.34", null))
+        assertEquals(null,
+            CoreConfigManager.probeIpForDomain("example.org", "https://8.8.8.8/dns-query", "example.org"))
+    }
 }

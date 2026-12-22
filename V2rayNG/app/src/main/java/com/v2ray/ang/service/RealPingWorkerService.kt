@@ -1,6 +1,7 @@
 package com.v2ray.ang.service
 
 import android.content.Context
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.CoreNativeManager
 import com.v2ray.ang.dto.RealPingEvent
@@ -10,6 +11,8 @@ import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SpeedtestManager
+import com.v2ray.ang.ui.dnsdiagnose.DnsProbe
+import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -117,9 +120,24 @@ class RealPingWorkerService(
         ) {
             val url = config.server.orEmpty()
             val port = config.serverPort.orEmpty().toInt()
-            val tcpTime = SpeedtestManager.socketConnectTime(url, port, 1000)
-            if (tcpTime <= -1L) {
-                return retFailure
+            // A direct-DoH profile's domain must not be pre-checked
+            // through the system resolver: on a filtered-DNS network it
+            // resolves to the filtering address and this returned -1
+            // before the speedtest config (which dials the DoH IP) was
+            // ever built. Pre-check the DoH-resolved IP instead, and
+            // skip the pre-check when DoH gives no answer.
+            val target = preCheckTarget(url, config.directDohEnabled) { domain ->
+                val preferred = config.directDohPreferred?.trim().orEmpty()
+                val endpoints = AppConfig.orderedDirectDohAddresses(
+                    if (preferred.isNotEmpty()) listOf(preferred) else emptyList()
+                )
+                DnsProbe.resolveViaDirectDoh(domain, endpoints)
+            }
+            if (target != null) {
+                val tcpTime = SpeedtestManager.socketConnectTime(target, port, 1000)
+                if (tcpTime <= -1L) {
+                    return retFailure
+                }
             }
         }
 
@@ -151,5 +169,22 @@ class RealPingWorkerService(
         }
 
         return retFailure
+    }
+
+    companion object {
+        /**
+         * Address for the TCP pre-check, or null to skip it. Non-DoH
+         * profiles and IP servers are unchanged; a direct-DoH domain
+         * pre-checks its DoH-resolved IP, never the system resolver.
+         * Pure decision logic, covered by unit tests.
+         */
+        internal fun preCheckTarget(
+            server: String,
+            directDohEnabled: Boolean,
+            resolveViaDoh: (String) -> String?
+        ): String? {
+            if (!directDohEnabled || Utils.isIpAddress(server)) return server
+            return resolveViaDoh(server)?.takeIf { Utils.isIpAddress(it) }
+        }
     }
 }

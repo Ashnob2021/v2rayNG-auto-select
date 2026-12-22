@@ -59,7 +59,7 @@ object CoreConfigManager {
      *
      * The core flow is reused, then non-essential sections are removed.
      */
-    fun getV2rayConfig4Speedtest(context: Context, guid: String, probeIp: String? = null): ConfigResult {
+    fun getV2rayConfig4Speedtest(context: Context, guid: String, probeIp: String? = null, probeDomain: String? = null): ConfigResult {
         try {
             val configContext = CoreConfigContextBuilder.build(context, guid)
                 ?: return ConfigResult(
@@ -71,7 +71,7 @@ object CoreConfigManager {
                 return buildV2rayCustomConfig(configContext)
             }
             val v2rayConfig = buildUnifiedConfig(configContext)
-            postProcessForSpeedtest(v2rayConfig, probeIp)
+            postProcessForSpeedtest(v2rayConfig, probeIp, probeDomain)
 
             return toConfigResult(configContext, v2rayConfig)
         } catch (e: Exception) {
@@ -447,7 +447,7 @@ object CoreConfigManager {
     /**
      * Trim runtime sections that are not needed for latency testing.
      */
-    private fun postProcessForSpeedtest(v2rayConfig: V2rayConfig, probeIp: String? = null) {
+    private fun postProcessForSpeedtest(v2rayConfig: V2rayConfig, probeIp: String? = null, probeDomain: String? = null) {
         v2rayConfig.log.loglevel = MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL) ?: "warning"
         v2rayConfig.inbounds.clear()
         v2rayConfig.routing.rules.clear()
@@ -473,9 +473,12 @@ object CoreConfigManager {
         val directDohDomains = directDohDomainsOf(v2rayConfig.dns)
         if (directDohDomains.isNotEmpty()) {
             val endpoints = directDohEndpointsOf(v2rayConfig.dns)
-            val trusted = probeIp?.takeIf { Utils.isIpAddress(it) }
             val ipByDomain = directDohDomains.associateWith { domain ->
-                trusted ?: DnsProbe.resolveViaDirectDoh(domain, endpoints)
+                // The diagnose probe IP was answered for one domain only;
+                // chain profiles can contribute other direct-DoH domains,
+                // which must resolve through DoH themselves.
+                probeIpForDomain(domain, probeIp, probeDomain)
+                    ?: DnsProbe.resolveViaDirectDoh(domain, endpoints)
             }
             rewriteOutboundAddressesToProbeIp(v2rayConfig.getAllProxyOutbound(), ipByDomain)
         }
@@ -485,6 +488,13 @@ object CoreConfigManager {
         v2rayConfig.policy = null
         v2rayConfig.outbounds.forEach { key -> key.mux = null }
     }
+
+    /** Probe IP applies only to the domain it was answered for. Pure. */
+    internal fun probeIpForDomain(domain: String, probeIp: String?, probeDomain: String?): String? =
+        probeIp?.takeIf {
+            Utils.isIpAddress(it) &&
+                probeDomain?.trim()?.lowercase() == domain.trim().lowercase()
+        }
 
     /**
      * The domains the direct-DoH entries of a DNS section serve,

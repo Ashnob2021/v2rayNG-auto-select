@@ -411,7 +411,8 @@ class DnsDiagnoseViewModel(application: Application) : BaseViewModel(application
                 } else {
                     null
                 }
-                val result = CoreConfigManager.getV2rayConfig4Speedtest(app, guid, probeIp)
+                val probeDomain = MmkvManager.decodeServerConfig(guid)?.server
+                val result = CoreConfigManager.getV2rayConfig4Speedtest(app, guid, probeIp, probeDomain)
                 if (!result.status) {
                     CoreTestState.Failed(
                         CoreTestStage.UNKNOWN,
