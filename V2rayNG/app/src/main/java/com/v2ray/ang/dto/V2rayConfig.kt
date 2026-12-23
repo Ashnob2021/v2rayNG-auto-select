@@ -304,7 +304,7 @@ data class V2rayConfig(
 
         data class MuxBean(
             var enabled: Boolean,
-            var concurrency: Int? = null,
+            var maxInnerConns: Int? = null,
             var xudpConcurrency: Int? = null,
             var xudpProxyUDP443: String? = null,
         )
