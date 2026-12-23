@@ -75,6 +75,18 @@ jobs:
     # (patterniha/Xray-core#7). The v26.12.14 release also contains a
     # features->app refactor that AndroidLibXrayLite does not compile
     # against yet, so pin the merge commit until upstream adapts.
+    # AndroidLibXrayLite no longer commits geo data: its gen_assets.sh
+    # downloads the Iran rules (FDeghy) + geoip-only-cn-private, and
+    # gomobile embeds AndroidLibXrayLite/assets into the AAR/APK.
+    # Without this, a fresh install has no geosite.dat/geoip.dat and
+    # the default routing rules fail to build (geosite:google).
+    - name: Download geo assets for libv2ray
+      run: |
+        mkdir -p AndroidLibXrayLite/assets AndroidLibXrayLite/data
+        bash AndroidLibXrayLite/gen_assets.sh download
+        cp -v AndroidLibXrayLite/data/*.dat AndroidLibXrayLite/assets/
+        ls -lh AndroidLibXrayLite/assets/
+
     - name: Build libv2ray (patterniha Xray-core Decoy222 merge)
       run: |
         cd AndroidLibXrayLite
