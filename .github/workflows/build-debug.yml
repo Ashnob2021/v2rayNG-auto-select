@@ -9,7 +9,7 @@ name: Build debug APK
 on:
   push:
     branches:
-      - port-2.3.15
+      - core-26.12.22-test
   workflow_dispatch:
 
 jobs:
@@ -74,12 +74,12 @@ jobs:
     # (patterniha/Xray-core#7). The v26.12.14 release also contains a
     # features->app refactor that AndroidLibXrayLite does not compile
     # against yet, so pin the merge commit until upstream adapts.
-    - name: Build libv2ray (patterniha Xray-core Decoy222 merge)
+    - name: Build libv2ray (patterniha Xray-core 26.12.22 test)
       run: |
         cd AndroidLibXrayLite
-        go mod edit -replace=github.com/xtls/xray-core=github.com/patterniha/Xray-core@5db20fafccfbe98c9209d330e64dbdefe3983c35
+        go mod edit -replace=github.com/xtls/xray-core=github.com/patterniha/Xray-core@9af0f0cd3a00fc0347746b5e0a0f3e4282d27cc8
         go mod tidy -v
-        go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261011034528-197770444867 # pinned: same x/mobile as AndroidLibXrayLite go.mod
+        go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261117202452-47699113848a # pinned: same x/mobile as AndroidLibXrayLite go.mod
         export PATH="$(go env GOPATH)/bin:$PATH"
         gomobile init
         mkdir -p ../V2rayNG/app/libs
